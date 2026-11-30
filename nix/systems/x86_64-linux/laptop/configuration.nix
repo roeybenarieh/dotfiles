@@ -13,6 +13,11 @@ in
 
   ${namespace} = {
     networking.hostName = "laptop";
+    filesystems = {
+      vfat = true;
+      exfat = true;
+      ntfs = true;
+    };
     apps = enabled;
     edge-device = enabled;
     desktop.hyprland = {
