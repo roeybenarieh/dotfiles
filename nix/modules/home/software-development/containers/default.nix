@@ -20,7 +20,12 @@ in
         # containers orcestration
         kubectl
         lens # k8s IDE
-        kubernetes-helm
+        (wrapHelm kubernetes-helm {
+          plugins = with pkgs.kubernetes-helmPlugins; [
+            helm-diff
+          ];
+        })
+        helmfile
 
         # TODO: orgenize everything to a Development folder(both in NixOS and in home-manager)
         # put bookmarks for developments related websites
