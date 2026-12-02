@@ -37,15 +37,17 @@ let
     postBuild = ''
       rm $out/bin/opencode2
       makeWrapper ${opencode2}/bin/opencode2 $out/bin/opencode2 \
+        --prefix PATH : ${lib.makeBinPath [ pkgs.libnotify ]} \
         ${concatStringsSep " " (mapAttrsToList (n: v: "--set ${escapeShellArg n} ${escapeShellArg v}") cfg.environment)}
       ln -s $out/bin/opencode2 $out/bin/opencode
     '';
   };
 
   # ---------------------------------------------------------------------------
-  # Plugins. Every plugin is built into the Nix store and loaded by absolute
-  # path, so OpenCode never installs anything from npm at runtime: versions and
-  # hashes live here, and `opencode plugin add/update` is never needed.
+  # Plugins. Most are built into the Nix store and loaded by absolute path, so
+  # OpenCode never installs them from npm at runtime. Exception: the
+  # opencode-notifier entry in `plugins` below is a pinned npm name that
+  # OpenCode fetches on first load.
   #
   # OpenCode 2 only loads a local plugin from a DIRECTORY (a file path is
   # skipped with "configured plugin path must be a directory"), resolving
@@ -230,6 +232,10 @@ in
             package = "${modelFallbackPlugin}";
             options = modelFallbackOptions;
           }
+          # Desktop notifications when a turn finishes, a permission is asked,
+          # or a question is posed. OpenCode fetches this pinned version from
+          # npm on first load (not built by Nix).
+          "@mohak34/opencode-notifier@1.2.0"
         ];
         # Pseudo-model: the auto-router plugin swaps it for a real tier model
         # on the first prompt of each session. Pick any real model by hand to
@@ -292,6 +298,26 @@ in
         # Max subagent nesting depth (default 1 = subagents cannot spawn
         # subagents). 1.x top-level `subagent_depth`.
         experimental.subagent_depth = 3;
+      };
+    };
+
+    # The V2 server only runs commands; desktop alerts normally require a TUI.
+    # Use the server command for all clients, and disable TUI alerts to avoid
+    # duplicates. Exclude lifecycle and subagent events to prevent noise.
+    xdg.configFile."opencode/opencode-notifier.json".text = builtins.toJSON {
+      notification = false;
+      sound = false;
+      command = {
+        enabled = true;
+        path = "${pkgs.libnotify}/bin/notify-send";
+        args = [ "--app-name=OpenCode" "OpenCode" "{message}" ];
+      };
+      events = {
+        subagent_complete.command = false;
+        user_cancelled.command = false;
+        session_started.command = false;
+        user_message.command = false;
+        client_connected.command = false;
       };
     };
 
