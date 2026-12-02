@@ -60,5 +60,9 @@ in
         faqs = false;
       };
     };
+    services.k3s.extraFlags = toString [
+      "--disable traefik" # disable default ingress
+      "--docker" # use docker instead of containerd
+    ];
   };
 }
