@@ -16,10 +16,12 @@ in
     enable = cfg.enable;
 
     autoEnable = true;
-    image = "${inputs.assets}/wallpaper1.png";
+    overlays = disabled; # HACK: should be fixed upsource
+    image = "${inputs.assets}/theme.png";
     polarity = "dark";
     targets = {
       neovim.enable = false;
+      spicetify.enable = false;
       firefox.profileNames = [ "default" ];
       vscode.profileNames = [ "default" ];
     };

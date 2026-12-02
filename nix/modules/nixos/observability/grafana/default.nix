@@ -13,6 +13,10 @@ in
       type = lib.types.listOf types.anything;
       default = [ ];
     };
+    observability_chromium_bookmarks = lib.mkOption {
+      type = lib.types.listOf types.anything;
+      default = [ ];
+    };
   };
 
   config = mkIf cfg.enable {
@@ -47,6 +51,14 @@ in
       ];
     }];
 
+    # set chromium bookmarks (managed enterprise policy: shown as a folder on the bookmarks bar)
+    programs.chromium.extraOpts.ManagedBookmarks = [{ toplevel_name = "observability"; }]
+      ++ cfg.observability_chromium_bookmarks
+      ++ [{
+        name = "grafana";
+        url = http_local_endpoint_on_port http_port;
+      }];
+
     services.grafana = {
       enable = true;
       # for the whole list: http://localhost:3000/admin/settings
@@ -60,6 +72,7 @@ in
           instance_name = "home-computer";
           somthing = "else";
         };
+        security.secret_key = "SW2YcwTIb9zpOOhoPsMm";
       };
       provision = {
         enable = true;

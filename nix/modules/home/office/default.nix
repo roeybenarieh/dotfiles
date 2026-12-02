@@ -1,4 +1,7 @@
-{ namespace, lib, config, pkgs, ... }:
+# NOTES: 
+# WPS doesn't have good support with Hebrew.
+# Maybe possible to diclerativly install windows via 
+{ namespace, lib, config, pkgs, inputs, ... }:
 with lib;
 with lib.${namespace};
 let
@@ -8,20 +11,8 @@ let
   onedrive-url = "https://onedrive.live.com";
   exec = "${config.home.shellAliases.open} ${onedrive-url}";
   categories = [ "Office" "X-Microsoft" ];
-  word-application-name = "Microsoft Word 2013";
-  poweroint-application-name = "Microsoft Powerpoint 2013";
   word-online-name = "Microsoft Word Online";
   powerpoint-online-name = "Microsoft Powerpoint Online";
-
-  # functions
-  # NOTE: this wrapper exists because playonlinux is using wine, hence in order for the wine app to get the file it needs to be pre-processed.
-  # FIX: file path with none-latin characters crashes playonlinux programs
-  # TODO: better support for hebrew characters in office programs
-  play_on_linux_exec_wrap = application:
-    "${pkgs.writeShellScript "wrapper" ''
-      #!/bin/sh
-      playonlinux --run "${application}" "$1"
-    ''} %f";
 
   # assets
   powerpoint-icon = pkgs.fetchurl {
@@ -58,38 +49,60 @@ in
   };
 
   config = mkIf cfg.enable {
-    xdg.desktopEntries = {
-      ${word-application-name} = {
-        name = word-application-name;
-        exec = play_on_linux_exec_wrap word-application-name;
-        icon = word-icon;
-        mimeType = [ "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ];
-        # startupNotify = true;
-        terminal = false;
-        inherit categories;
-      };
-      ${poweroint-application-name} = {
-        name = poweroint-application-name;
-        exec = play_on_linux_exec_wrap poweroint-application-name;
-        icon = powerpoint-icon;
-        mimeType = [ "application/vnd.openxmlformats-officedocument.presentationml.presentation" ];
-        # startupNotify = true;
-        terminal = false;
-        inherit categories;
-      };
-    };
+    fonts.fontconfig = enabled;
     home.packages = with pkgs; [
-      # onlyoffice-bin
+      libreoffice
       powerpoint-online
       word-online
 
-      # TODO: make the installation declaritevly + set mime types
-      # before watching windows below, mount .iso file, there you would find the setup.exe file.
-      # NOTE: the iso is commited to this repository because after a few mounths the .iso installation URLs are taken down
-      # microsoft office installation instructions: https://www.youtube.com/watch?v=LH-6tp-KBuQ&t=66s
-      playonlinux
-      samba
+      # Hebrew fonts
+      culmus
+
+      # Microsoft fonts (Calibri, Cambria, etc.) — needed to render Hebrew in Calibri
+      vista-fonts
+
+      # spell check
+      hunspell
+      hunspellDicts.he-il
     ];
     programs.obsidian = enabled;
+
+    # Configure LibreOffice with Hebrew CTL for automatic RTL direction detection.
+    # LibreOffice automatically sets paragraph direction to RTL when Hebrew is typed.
+    # only write this if the file doesn't exist yet, to avoid overwriting user changes.
+    home.activation.libreofficeHebrewCTL = inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+            lo_config_dir="$HOME/.config/libreoffice/4/user"
+            lo_config="$lo_config_dir/registrymodifications.xcu"
+            mkdir -p "$lo_config_dir"
+            if [ ! -f "$lo_config" ]; then
+              cat > "$lo_config" << 'XMLEOF'
+      <?xml version="1.0" encoding="UTF-8"?>
+      <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+        <item oor:path="/org.openoffice.Office.Writer/LanguageConfig/LanguageSettings/Languages">
+          <prop oor:name="CTLLocale" oor:op="fuse">
+            <value>he-IL</value>
+          </prop>
+        </item>
+      </oor:items>
+      XMLEOF
+            elif ! grep -q "CTLLocale" "$lo_config"; then
+              ${pkgs.gnused}/bin/sed -i 's|</oor:items>|  <item oor:path="/org.openoffice.Office.Writer/LanguageConfig/LanguageSettings/Languages">\n    <prop oor:name="CTLLocale" oor:op="fuse"><value>he-IL</value></prop>\n  </item>\n</oor:items>|' "$lo_config"
+            fi
+    '';
+
+    # set default apps
+    xdg.mimeApps.defaultApplications = {
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document" = [ "writer.desktop" ];
+      "application/msword" = [ "writer.desktop" ];
+      "application/vnd.oasis.opendocument.text" = [ "writer.desktop" ];
+
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" = [ "calc.desktop" ];
+      "application/vnd.ms-excel" = [ "calc.desktop" ];
+      "application/vnd.oasis.opendocument.spreadsheet" = [ "calc.desktop" ];
+
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation" = [ "impress.desktop" ];
+      "application/vnd.ms-powerpoint" = [ "impress.desktop" ];
+      "application/vnd.oasis.opendocument.presentation" = [ "impress.desktop" ];
+    };
   };
 }

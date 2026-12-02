@@ -13,6 +13,10 @@ in
   config = mkIf cfg.enable {
     services.pulseaudio.enable = false;
     security.rtkit.enable = true;
+
+    # Track the most recently active MPRIS player so media keys always target
+    # it (fixes playerctl choosing a browser tab over Spotify).
+    services.playerctld = enabled;
     services.pipewire = {
       enable = true;
       alsa.enable = true;
@@ -36,6 +40,12 @@ in
                   "priority.session" = 100;
                   "node.pause-on-idle" = true;
                 };
+              };
+            };
+            "50-bluez-no-sink" = {
+              # BlueZ won't offer other devices to be an audio output for them.
+              "monitor.bluez.properties" = {
+                "bluez5.roles" = [ "a2dp_source" "hsp_hs" "hfp_hf" ];
               };
             };
           }

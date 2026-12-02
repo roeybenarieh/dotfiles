@@ -11,17 +11,36 @@ in
   };
 
   config = mkIf cfg.enable {
-    ${namespace} = {
-      graphics.displaylink = enabled;
+    # Remap laptop Fn-row keys to their XF86 equivalents so Hyprland bindings
+    # and system tools pick them up without any per-app configuration.
+    services.keyd = {
+      enable = true;
+      keyboards.default = {
+        ids = [ "*" ];
+        settings.main = {
+          f1 = "mute"; # speaker mute
+          f2 = "volumedown";
+          f3 = "volumeup";
+          f4 = "micmute"; # microphone mute
+          f5 = "brightnessdown";
+          f6 = "brightnessup";
+          f8 = "rfkill"; # airplane mode toggle
+          f10 = "coffee"; # lock screen (XF86ScreenSaver)
+        };
+      };
     };
 
     # Enable touchpad support
     services.libinput = {
       enable = true;
       touchpad = {
+        accelProfile = "flat";
         accelStepScroll = 0.001;
         horizontalScrolling = true;
+        naturalScrolling = true;
         disableWhileTyping = true;
+        # Right-click via bottom-right corner tap area.
+        clickMethod = "buttonareas";
       };
     };
 
@@ -41,22 +60,28 @@ in
         libinput-gestures
         wmctrl # needed by libinput-gestures to switch workspaces
         xdotool
+        bluejay # bluetooth manager
       ];
     };
 
     # enable bluetooth
     hardware.bluetooth = {
       enable = true;
-      settings.Policy = {
-        AutoEnable = true;
-        ReconnectAttempts = 3;
+      settings.General.Experimental = true; # required for some features on newer iOS versions
+    };
+
+    # hardware.bluetooth.powerOnBoot doesn't work reliably; power on bluetooth via a systemd service instead
+    systemd.services.bluetooth-power-on = {
+      description = "Power on Bluetooth adapter at boot";
+      after = [ "bluetooth.service" ];
+      requires = [ "bluetooth.service" ];
+      wantedBy = [ "default.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.util-linux}/bin/rfkill unblock bluetooth";
+        RemainAfterExit = true;
       };
     };
-    systemd.services.bluetooth.serviceConfig.ExecStartPost = [
-      # power on bluetooth on boot(NixOS option doesnt work for Gnome desktop)
-      "${pkgs.util-linux}/bin/rfkill unblock bluetooth"
-      "${pkgs.bluez}/bin/bluetoothctl power on"
-    ];
 
     # taken from : https://nixos.wiki/wiki/Laptop
     # power management
@@ -64,6 +89,7 @@ in
       enable = true;
       powertop.enable = true;
     };
+    networking.networkmanager.wifi.powersave = true;
     # cpu thermal management
     services.thermald.enable = true;
     # cpu usage management
@@ -81,33 +107,5 @@ in
       };
     };
     services.power-profiles-daemon = disabled;
-    # # battery management
-    # # FIX: this doesn't work for my lenovo laptop
-    # services.tlp = {
-    #   enable = false;
-    #   settings = {
-    #     # helps save long term battery health
-    #     START_CHARGE_THRESH_BAT0 = 40; # 40 and below it starts to charge
-    #     STOP_CHARGE_THRESH_BAT0 = 80; # 80 and above it stops charging
-    #   };
-    # };
-    #
-    # # better suspend+hibernate
-    # # more info: https://www.mankier.com/5/logind.conf#Options-HandleLidSwitch
-    # services.logind.settings.Login = {
-    #   HandleLidSwitch = "hibernate";
-    #   HandleLidSwitchDocked = "hibernate";
-    #   HandleLidSwitchExternalPower = "hibernate";
-    #   KillUserProcesses = true;
-    #
-    #   SuspendKeyIgnoreInhibited = "yes";
-    #   HibernateKeyIgnoreInhibited = "yes";
-    #   RebootKeyIgnoreInhibited = "yes";
-    #   LidSwitchIgnoreInhibited = "yes";
-    # };
-    # systemd.sleep.extraConfig = ''
-    #   HibernateDelaySec=5m # hibernate 5 minutes after suspend(or the battery is less than 5%)
-    # '';
-
   };
 }

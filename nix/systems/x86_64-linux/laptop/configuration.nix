@@ -13,10 +13,26 @@ in
 
   ${namespace} = {
     networking.hostName = "laptop";
+    filesystems = {
+      vfat = true;
+      exfat = true;
+      ntfs = true;
+    };
     apps = enabled;
-    desktop.gnome = mkForce enabled;
-
+    edge-device = enabled;
+    desktop.hyprland = {
+      enable = true;
+      ambxst = disabled;
+    };
+    desktop.displayManager.plasma = enabled;
+    desktop.keyring = enabled;
+    optimizeMemory = enabled;
     docker = enabled;
+    litellm = {
+      enable = true;
+      environmentFile = "/etc/litellm-secrets";
+      masterKey = "sk-1234";
+    };
     containerization.k3s = disabled;
     gpu.nvidiaMX350 = {
       enable = false;
@@ -27,37 +43,48 @@ in
       };
     };
     observability = {
-      grafana = enabled;
+      grafana = disabled;
       metrics = {
         scraping = {
-          node = enabled;
-          systemd = enabled;
+          node = disabled;
+          systemd = disabled;
         };
         prometheus = {
-          enable = true;
+          enable = false;
           inherit otel_traces_grpc_port;
         };
         thanos = {
-          enable = true;
+          enable = false;
           inherit otel_traces_grpc_port;
         };
       };
       traces.tempo = {
-        enable = true;
+        enable = false;
         inherit otel_traces_grpc_port;
       };
-      logs.loki = enabled;
-      opentelemetry = enabled;
+      logs.loki = disabled;
+      opentelemetry = disabled;
     };
-    ssh = enabled;
-    laptop = enabled;
-    graphics.displays = {
+    tailscale = {
       enable = true;
-      builtInDisplay = {
-        fingerprint = "00ffffffffffff000daef515000000000c1d0104a52213780228659759548e271e505400000001010101010101010101010101010101363680a0703820403020a60058c110000018000000fe004e3135364847412d4541330a20000000fe00434d4e0a202020202020202020000000fe004e3135364847412d4541330a200006";
-        config = {
-          mode = "1920x1080";
-          rotate = "normal";
+      operator = "roey";
+    };
+    opencode-serve = {
+      enable = true;
+      port = 4096;
+    };
+    laptop = enabled;
+    razer = enabled;
+    graphics = {
+      displaylink = enabled;
+      displays = {
+        enable = true;
+        builtInDisplay = {
+          fingerprint = "00ffffffffffff000daef515000000000c1d0104a52213780228659759548e271e505400000001010101010101010101010101010101363680a0703820403020a60058c110000018000000fe004e3135364847412d4541330a20000000fe00434d4e0a202020202020202020000000fe004e3135364847412d4541330a200006";
+          config = {
+            mode = "1920x1080";
+            rotate = "normal";
+          };
         };
       };
     };

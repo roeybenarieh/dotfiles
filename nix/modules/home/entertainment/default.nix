@@ -3,7 +3,17 @@ with lib;
 with lib.${namespace};
 let
   cfg = config.${namespace}.entertainment;
-  spicePkgs = inputs.spicetify-nix.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+  spotify-adblock = pkgs.rustPlatform.buildRustPackage {
+    pname = "spotify-adblock";
+    version = "unstable";
+    src = inputs.spotify-adblock;
+    cargoLock.lockFile = "${inputs.spotify-adblock}/Cargo.lock";
+    buildInputs = [ pkgs.curl pkgs.openssl ];
+    nativeBuildInputs = [ pkgs.pkg-config ];
+    installPhase = ''
+      install -Dm755 target/${pkgs.stdenv.hostPlatform.rust.rustcTarget}/release/libspotifyadblock.so $out/lib/spotify-adblock.so
+    '';
+  };
 in
 {
   options.${namespace}.entertainment = with types; {
@@ -11,28 +21,33 @@ in
   };
 
   config = mkIf cfg.enable {
-    # TODO: for the love of god, when installing stremio make sure to disable caching!!!
-    # from my experience it make stremio playing videos WAY MORE smoothly
-    home.packages = with pkgs;[
-      # stremio # streaming app
-      # TODO: find a better place for krita
-      krita # GUI paint app
-      spotube
+    home.packages = with pkgs; [
+      stremio-linux-shell
+      krita
+      spotify
     ];
 
-    # Spicetify (Spotify)
-    programs.spicetify = {
-      enable = true;
-      enabledExtensions = with spicePkgs.extensions; [
-        adblock
-        fullAppDisplay
-        hidePodcasts
-        keyboardShortcut
-        songStats
-      ];
-      enabledCustomApps = with spicePkgs.apps; [
-        lyricsPlus
-      ];
+    # Disable Stremio streaming cache — improves playback smoothness significantly.
+    # Uses activation so it doesn't overwrite user changes on rebuild.
+    home.activation.stremioDisableCache = inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      cfg_dir="$HOME/.local/share/com.stremio.stremio"
+      cfg_file="$cfg_dir/app-settings.json"
+      mkdir -p "$cfg_dir"
+      if [ ! -f "$cfg_file" ]; then
+        echo '{"cacheSize":0,"cacheEnabled":false}' > "$cfg_file"
+      fi
+    '';
+
+    # Track upstream's own config.toml
+    xdg.configFile."spotify-adblock/config.toml".source = "${inputs.spotify-adblock}/config.toml";
+
+    xdg.desktopEntries.spotify = {
+      name = "Spotify";
+      exec = "${pkgs.coreutils}/bin/env LD_PRELOAD=${spotify-adblock}/lib/spotify-adblock.so spotify %U";
+      terminal = false;
+      icon = "spotify-client";
+      type = "Application";
+      categories = [ "Audio" "Music" "Player" ];
     };
   };
 }

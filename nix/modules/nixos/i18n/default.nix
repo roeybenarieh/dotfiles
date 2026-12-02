@@ -12,15 +12,15 @@ in
 
   config = mkIf cfg.enable {
     # Configure keymap in X11
-    # services.xserver.xkb = {
-    #   layout = "us";
-    #   variant = "";
-    # };
+    services.xserver.xkb = {
+      layout = "us,il";
+      options = "grp:alt_shift_toggle,grp:win_space_toggle";
+    };
     # HACK: instead of using the services.xserver.xkb configuration, sets the keyboard layouts via 'setxkbmap' cli
     # set hebrew and english keyboard layouts
     # set Alt+Shift and Winkey+Space as layouts togglers
     services.xserver.displayManager.setupCommands = ''
-      ${getExe pkgs.xorg.setxkbmap} -layout "us,il" -option "grp:alt_shift_toggle,grp:win_space_toggle"
+      ${getExe pkgs.setxkbmap} -layout "us,il" -option "grp:alt_shift_toggle,grp:win_space_toggle"
     '';
 
     # Set your time zone.
@@ -38,7 +38,7 @@ in
       LC_NUMERIC = "en_IL";
       LC_PAPER = "en_IL";
       LC_TELEPHONE = "en_IL";
-      LC_TIME = "en_US.UTF-8";
+      LC_TIME = "en_IL";
     };
   };
 }

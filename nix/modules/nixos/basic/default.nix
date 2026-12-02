@@ -1,3 +1,4 @@
+
 { pkgs, namespace, lib, config, ... }:
 
 with lib;
@@ -12,28 +13,37 @@ in
 
   config = mkIf cfg.enable {
     ${namespace} = {
-      audio.enable = true;
       i18n.enable = true;
-      apps.enable = true;
       security.enable = true;
       boot.enable = true;
       networking.enable = true;
+      stylix.enable = true;
     };
+    # use lix instaed of nix
+    nixpkgs.overlays = [ (final: prev: {
+      inherit (prev.lixPackageSets.stable)
+        nixpkgs-review
+        nix-eval-jobs
+        nix-fast-build
+        colmena;
+    }) ];
+    nix.package = pkgs.lixPackageSets.stable.lix;
 
     # Define a user account. Don't forget to set a password with ‘passwd’.
     programs.zsh = enabled;
-    users.users.roey = {
-      isNormalUser = true;
-      description = "roey";
-      extraGroups = [
-        "networkmanager"
-        "wheel" # Enable ‘sudo’ for the user.
-        "docker"
-        "k3s"
-        "libvirtd" # for using libvirtd VM technology
-        "input" # permission to access input devices
-      ];
-      shell = pkgs.zsh;
+    users.users = {
+      remote = {
+        isNormalUser = true;
+        linger = true; # Keep user services running without an open login session.
+        uid = 1002; # Pin remote's uid to the value already on disk so it cannot drift between rebuilds.
+        extraGroups = [
+          "networkmanager"
+          "wheel" # Enable ‘sudo’ for the user.
+          "docker"
+          "k3s"
+        ];
+        shell = pkgs.zsh;
+      };
     };
 
     # Perform garbage collection weekly to maintain low disk usage
@@ -43,42 +53,23 @@ in
       options = "--delete-older-than 1m"; # older than 1 month
     };
 
-    services.ttyd = {
-      enable = true;
-      writeable = true;
-      port = 7681;
-    };
-
-    # change screen's colour temperature at night
-    services.redshift = {
-      enable = true;
-      extraOptions = [ "-m vidmode" ];
-    };
-    services.geoclue2 = enabled;
-    location.provider = "geoclue2";
-
-    # Optimize storage
-    # You can also manually optimize the store via:
-    #    nix-store --optimise
-    # Refer to the following link for more details:
-    # https://nixos.org/manual/nix/stable/command-ref/conf-file.html#conf-auto-optimise-store
+    # Optimize storage with the weekly optimise timer. `auto-optimise-store` is
+    # deliberately off: it hard-links on every store write and slows every build.
     nix = {
-      settings.auto-optimise-store = true;
       optimise.automatic = true;
+      settings = {
+        # Extra binary caches so these are downloaded instead of compiled.
+        # numtide: opencode, claude-code, codex (inputs.llm-agents-nix).
+        extra-substituters = [ "https://cache.numtide.com" ];
+        extra-trusted-public-keys = [
+          "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+        ];
+        # Give up on an unreachable cache quickly instead of stalling the build.
+        connect-timeout = 5;
+      };
     };
-
-
-    # Enable CUPS to print documents.
-    services.printing.enable = true;
-
-    # enable trash support in Nutils file explorer
-    services.gvfs.enable = true;
 
     # enable dynamicly linked executables
     programs.nix-ld.enable = true;
-
-    # enable numlock on start up
-    services.xserver.displayManager.setupCommands = ''${getExe pkgs.numlockx} on'';
   };
 }
- 

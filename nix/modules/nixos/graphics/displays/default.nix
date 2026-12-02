@@ -1,4 +1,4 @@
-{ namespace, lib, config, ... }:
+{ namespace, lib, config, pkgs, ... }:
 
 with lib;
 with lib.${namespace};
@@ -25,10 +25,21 @@ in
   # create new profile from current xrandr configuration(after editing it in arandr): autorandr --config
   # get new monitor fingerprint: autorandr --fingerprint
   config = mkIf cfg.enable {
+    environment.systemPackages = with pkgs;[ arandr ]; # for manually setting displays layouts
     services.autorandr = {
       enable = true;
       matchEdid = true;
       profiles = {
+        "Only builtin display" = mkIf (cfg.builtInDisplay.config != null) {
+          inherit fingerprint;
+          config = {
+            eDP-1 = cfg.builtInDisplay.config // {
+              enable = true;
+              position = "0x0";
+              primary = true;
+            };
+          };
+        };
         "Home Thinkpad dock" = {
           inherit fingerprint;
           config = {
@@ -36,22 +47,28 @@ in
               enable = true;
               position = "0x962";
               primary = true;
+              dpi = 125;
             });
             DVI-I-2-1 = {
               enable = true;
               mode = "1920x1080";
               position = "1920x263";
               rotate = "normal";
+              dpi = 96;
             };
             DVI-I-3-2 = {
               enable = true;
               mode = "2560x1440";
               position = "3840x0";
               rotate = "normal";
+              dpi = 97;
             };
           };
         };
       };
     };
+    services.xserver.displayManager.sessionCommands = ''
+      ${pkgs.autorandr}/bin/autorandr --change
+    '';
   };
 }

@@ -5,10 +5,6 @@ with lib.${namespace};
 let
   cfg = config.${namespace}.desktop;
   reload_qtile_command = "${getExe pkgs.python3.pkgs.qtile} cmd-obj -o cmd -f reload_config";
-  blueooth-icon = pkgs.fetchurl {
-    url = "https://upload.wikimedia.org/wikipedia/commons/e/ed/Antu_bluetooth.svg";
-    sha256 = "sha256-JfGCuTF2o9X0iiUTemolD7eGFrrKPN8ArAJ6szFiY3o=";
-  };
   volume-control-icon = pkgs.fetchurl {
     url = "https://upload.wikimedia.org/wikipedia/commons/a/a0/Circle-icons-speaker.svg";
     sha256 = "sha256-qvAZqJNs2RMQMg5N6WrH/JROFPQoDjyawYQO9vJcxIw=";
@@ -17,8 +13,12 @@ let
     url = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/X.Org_Logo.svg/1024px-X.Org_Logo.svg.png";
     sha256 = "sha256-7OL0wemiIgMHkXSRxSuWZRzlH3nMKtlCidX/Ypp+fdc=";
   };
+  network-manager-icon = pkgs.fetchurl {
+    url = "https://iconvulture.com/wp-content/uploads/2019/10/si-glyph-network.png";
+    sha256 = "sha256-k19dqXmpufa12yS9yBBjtzutGp2Z+kBU0KOB6z5tTx0=";
+  };
   lock_screen_command = "${pkgs.systemd}/bin/loginctl lock-session self";
-  lock_screen_and_suspend = "${pkgs.systemd}/bin/systemctl -i suspend"; # gets locked by light-locker
+  lock_screen_and_sleep = "${pkgs.systemd}/bin/systemctl -i suspend-then-hibernate"; # gets locked by light-locker
   terminal = config.home.sessionVariables.TERMINAL;
 in
 {
@@ -30,12 +30,11 @@ in
     # x11 compositor with animations & rounded-corners
     services.picom = {
       enable = true;
-      backend = "glx";
-      extraArgs = [
-        # "--experimental-backends" # for glx backend and reounded corners
-        "-b" # run the backend
-      ];
     };
+    # Override the generated service to use the custom config from xdg.configFile."picom"
+    # instead of the minimal HM-generated one (which has no effects/animations).
+    systemd.user.services.picom.Service.ExecStart = mkForce
+      "${pkgs.picom}/bin/picom --config ${config.xdg.configHome}/picom/picom.conf";
     xdg.desktopEntries.picom = {
       name = "picom";
       noDisplay = true;
@@ -45,28 +44,18 @@ in
       pamixer # control volume
       playerctl # control playing
       brightnessctl # control brightness
-      flameshot # screenshots
-      xorg.setxkbmap # for changing keyboard layout
+      gscreenshot # screenshots
+      simplescreenrecorder # screeen recording
+      libnotify # used by gscreenshot to raise notifications
+      setxkbmap # for changing keyboard layout
       btop # for viewing system resources
       arandr # for editing monitors layout(positioning them relative to each other)
       alttab # window switcher
-      blueberry # bluetooth manager
       xkb-switch # for switching keyboard layouts
       networkmanager_dmenu # handling network connections(nmtui alternative)
       linux-wifi-hotspot # create wifi hotsport
     ];
 
-    # manually set blueberry desktop entry in order to have icon
-    xdg.desktopEntries.blueberry = {
-      name = "Bluetooth";
-      genericName = "Bluetooth Settings";
-      comment = "Manage Bluetooth devices";
-      exec = getExe' pkgs.blueberry "blueberry";
-      icon = blueooth-icon;
-      terminal = false;
-      type = "Application";
-      categories = [ "Settings" "HardwareSettings" ];
-    };
     # manually set pavucontrol desktop entry in order to have icon
     xdg.desktopEntries."org.pulseaudio.pavucontrol" = {
       name = "volume control";
@@ -74,6 +63,16 @@ in
       comment = "control the volume of your audio devices";
       exec = getExe pkgs.pavucontrol;
       icon = volume-control-icon;
+      terminal = false;
+      type = "Application";
+      categories = [ "Settings" "HardwareSettings" ];
+    };
+    xdg.desktopEntries."networkmanager_dmenu" = {
+      name = "network manager - Dmenu";
+      genericName = "network manager";
+      comment = "control network related objects";
+      exec = getExe pkgs.networkmanager_dmenu;
+      icon = network-manager-icon;
       terminal = false;
       type = "Application";
       categories = [ "Settings" "HardwareSettings" ];
@@ -95,7 +94,7 @@ in
     services.xcape = {
       enable = true;
       mapExpression = {
-        "Super_L" = "F1";
+        "Super_L" = "F12";
       };
     };
 
@@ -143,18 +142,22 @@ in
       # NOTE: The delays add onto the previous value (and the value is in seconds)
       timers = [
         {
-          delay = 60 * 10;
-          command = lock_screen_command;
+          delay = 5 * 60;
+          command = "${getExe pkgs.brightnessctl} --save set 10%";
+          canceller = "${getExe pkgs.brightnessctl} --restore";
         }
         {
-          delay = 60;
-          command = "${pkgs.systemd}/bin/systemctl -i suspend";
-        }
-        {
-          delay = 60 * 10;
-          command = "${pkgs.systemd}/bin/systemctl -i hibernate";
+          # Lock the session after 10 min idle
+          delay = 5 * 60;
+          command = "${getExe pkgs.brightnessctl} --restore || ${lock_screen_and_sleep}";
         }
       ];
+    };
+
+    services.screen-locker = {
+      enable = true;
+      lockCmd = lock_screen_command;
+      xautolock = disabled;
     };
 
     xdg.configFile = {
@@ -165,7 +168,7 @@ in
       };
       "qtile-injection/config.json" = {
         text = builtins.toJSON rec {
-          lock_screen_command = lock_screen_and_suspend;
+          lock_screen_command = lock_screen_and_sleep;
           browser = config.home.sessionVariables.BROWSER;
           wallpaper = "${inputs.assets}/wallpaper.png";
           inherit terminal;
@@ -186,7 +189,7 @@ in
       # };
       "picom" = {
         source = ./picom;
-        onChange = "${getExe pkgs.killall} picom || true; ${getExe pkgs.picom} -b";
+        onChange = "systemctl --user restart picom.service || true";
       };
       "rofi".source = ./rofi;
     };

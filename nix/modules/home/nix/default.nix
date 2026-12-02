@@ -1,4 +1,4 @@
-{ namespace, lib, config, pkgs, ... }:
+{ namespace, lib, config, pkgs, inputs, ... }:
 with lib;
 with lib.${namespace};
 let
@@ -10,11 +10,13 @@ in
   };
 
   config = mkIf cfg.enable {
-    xdg.configFile = {
-      "nix" = {
-        source = ./nix;
-        recursive = true;
-      };
-    };
+    home.packages = with pkgs; [ nix-tree ];
+
+    # Pin the global registry to the flake input(so nix shell nixpkgs#... would use this flake's nixpkgs input)
+    nix.registry.nixpkgs.flake = inputs.nixpkgs;
+    # (Optional but recommended) Pin legacy NIX_PATH to match
+    nix.nixPath = [ "nixpkgs=${inputs.nixpkgs}" ];
+
+    nix.settings.experimental-features = [ "nix-command" "flakes" ];
   };
 }

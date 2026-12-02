@@ -10,14 +10,17 @@ in
   };
 
   config = mkIf cfg.enable {
-    # install git itself
-    programs.git.enable = true;
-
-    # set the git config file
-    xdg.configFile = {
-      "git" = {
-        source = ./git;
-        recursive = true;
+    programs.git = {
+      enable = true;
+      settings = {
+        user = {
+          name = "roey ben arieh";
+          email = "roey280404@gmail.com";
+        };
+        core.editor = "nvim";
+        init.defaultBranch = "main";
+        merge.ff = false;
+        pull.ff = true;
       };
     };
 

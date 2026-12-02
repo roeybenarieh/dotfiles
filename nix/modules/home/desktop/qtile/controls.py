@@ -20,7 +20,7 @@ print_screen = "Print"
 SETTINGS.screenshot_dir.mkdir(parents=True, exist_ok=True)  # make sure dir exist
 os.environ["CM_LAUNCHER"] = "rofi"  # make clipmenu output clip selection to stdout
 os.environ["CM_HISTLENGTH"] = "10"  # number of lines of clipboard history to show
-os.environ["CM_OUTPUT_CLIP"] = "true"  # launch clipmenu with rofi
+os.environ["CM_OUTPUT_CLIP"] = "1"  # launch clipmenu with rofi
 
 
 # utils functions
@@ -29,6 +29,29 @@ def minimize_all(qtile: Qtile):
     for win in qtile.current_group.windows:
         if hasattr(win, "toggle_minimize"):
             win.toggle_minimize()
+
+
+def _move_window_to_physical_screen(qtile: Qtile, direction: int):
+    if not qtile.current_window:
+        return
+    current = qtile.current_screen
+    sorted_screens = sorted(qtile.screens, key=lambda s: s.x)
+    current_pos = sorted_screens.index(current)
+    target_pos = current_pos + direction
+    if 0 <= target_pos < len(sorted_screens):
+        target = sorted_screens[target_pos]
+        qtile.current_window.togroup(target.group.name)
+        qtile.focus_screen(qtile.screens.index(target))
+
+
+@lazy.function
+def window_to_prev_screen(qtile: Qtile):
+    _move_window_to_physical_screen(qtile, -1)
+
+
+@lazy.function
+def window_to_next_screen(qtile: Qtile):
+    _move_window_to_physical_screen(qtile, 1)
 
 
 @lazy.function
@@ -87,13 +110,17 @@ keys = [
     Key(
         [],
         print_screen,
-        lazy.spawn(f"flameshot screen --clipboard --path {SETTINGS.screenshot_dir}"),
+        lazy.spawn(f"gscreenshot --notify --clip --filename {SETTINGS.screenshot_dir}"),
     ),  # screenshot
     Key(
         [mod, shift],
         "s",
-        lazy.spawn(f"flameshot gui --clipboard --path {SETTINGS.screenshot_dir}"),
+        lazy.spawn(
+            f"gscreenshot --selection --notify --clip --filename {SETTINGS.screenshot_dir}"
+        ),
     ),  # partial screenshot
+    Key([mod, shift], "Left", window_to_prev_screen(), desc="Move window to left screen"),
+    Key([mod, shift], "Right", window_to_next_screen(), desc="Move window to right screen"),
     Key([mod, shift], "h", lazy.layout.shuffle_left()),
     Key([mod], "n", lazy.layout.normalize()),
     Key([mod], enter_key, lazy.spawn(SETTINGS.terminal)),
@@ -106,7 +133,7 @@ keys = [
     Key([mod, control], "r", lazy.reload_config()),
     Key([mod, control], "q", lazy.shutdown()),
     Key([mod], "r", lazy.spawncmd()),
-    Key([], "F1", lazy.spawn(SETTINGS.application_launcher)),
+    Key([], "F12", lazy.spawn(SETTINGS.application_launcher)),
     Key([alt], space, lazy.spawn(SETTINGS.application_launcher)),
     # keyboard layout
     Key(

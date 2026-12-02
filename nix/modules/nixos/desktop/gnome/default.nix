@@ -19,8 +19,11 @@ in
         games = disabled;
         core-developer-tools = disabled;
         core-apps = disabled;
+        core-shell = enabled; # service manager
+        localsearch = enabled; # search files/directories in gnome search bar
       };
     };
+    environment.gnome.excludePackages = with pkgs; [ gnome-tour gnome-user-docs ];
     environment.systemPackages = with pkgs.gnomeExtensions; [
       user-themes
       dash-to-dock
@@ -29,6 +32,8 @@ in
       clipboard-indicator
       appindicator
       gsconnect
+      hide-top-bar
+      advanced-alttab-window-switcher
       # qtile like
       unite # doesnt seems to work
       undecorate # doesnt work
@@ -36,7 +41,7 @@ in
 
       auto-brightness-toggle
       dexcom-cgm-monitor
-    ];
+    ] ++ [ pkgs.gnome-system-monitor ];
     # open ports required by gsconnect
     networking.firewall = {
       allowedTCPPortRanges = [{ from = 1716; to = 1764; }];
@@ -69,6 +74,7 @@ in
         console = [ "<Super>f" ];
         custom-keybindings = [
           "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/"
+          "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1/"
         ];
       };
       "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0" = {
@@ -76,6 +82,11 @@ in
         command = "gnome-terminal --maximize --name terminal";
         # command = config.snowfallorg.users.roey.home.config.home.sessionVariables.TERMINAL;
         binding = "<Super>Return";
+      };
+      "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1" = {
+        name = "open-system-monitor";
+        command = getExe pkgs.gnome-system-monitor;
+        binding = "<Control>Escape";
       };
       "org/gnome/desktop/peripherals/touchpad".click-method = "areas"; # allow right click in touchpad
 
@@ -93,6 +104,8 @@ in
           gsconnect.extensionUuid
           unite.extensionUuid
           dexcom-cgm-monitor.extensionUuid
+          hide-top-bar.extensionUuid
+          advanced-alttab-window-switcher.extensionUuid
         ];
       };
       "org/gnome/mutter" = {
@@ -105,11 +118,12 @@ in
       "org/gnome/mutter" = {
         workspaces-only-on-primary = false;
         center-new-windows = true;
-        edge-tiling = false; # Tiling
+        edge-tiling = true; # Tiling TODO: make sure this change was applied after restart
       };
       # GNOME extentions related
       "org/gnome/shell/keybindings" = {
         "toggle-message-tray" = [ ]; # Super+v by default
+        "show-screenshot-ui" = [ "<Shift><Super>s" ];
       };
       "org/gnome/shell/extensions/clipboard-indicator" = {
         "toggle-menu" = [ "<Super>v" ];
@@ -131,6 +145,20 @@ in
         "show-notifications" = false;
         "show-indicator" = "never";
         "enable-mpris" = true;
+      };
+      "org/gnome/shell/extensions/advanced-alt-tab-window-switcher" = {
+        "switcher-popup-timeout" = 0;
+        "app-switcher-popup-include-show-apps-icon" = false;
+        "app-switcher-popup-fav-apps" = false;
+        "app-switcher-popup-raise-first-only" = true;
+        "app-switcher-popup-search-pref-running" = true;
+        "app-switcher-popup-hide-win-counter-for-single-window" = true;
+        "app-switcher-popup-icon-size" = 96;
+        "switcher-popup-monitor" = 2; # show switcher in monitor with focused window
+        "switcher-ws-thumbnails" = 1; # show workspace thumbnails
+        "switcher-popup-tooltip-title" = 1; # dont show full title for each icon
+        "app-switcher-popup-titles" = true; # show application name
+        "switcher-popup-up-down-action" = 3; # toggle single app instances by using ↑↓
       };
     };
   };

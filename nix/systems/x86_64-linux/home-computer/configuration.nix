@@ -12,6 +12,7 @@ in
   ${namespace} = {
     networking.hostName = "home-computer";
     apps = enabled;
+    edge-device = enabled;
     docker = enabled;
     gaming = enabled;
     gpu.nvidia1080ti = disabled;
@@ -42,10 +43,6 @@ in
     razer = enabled;
     virtualization = enabled;
   };
-
-  # nix related
-  nix.settings.experimental-features = [ "nix-command" "flakes" ];
-
 
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
