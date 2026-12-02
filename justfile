@@ -1,6 +1,13 @@
 default:
   @just --list
 
+# Machine that performs the build for rebuild-remote (override: just build_host=<host> rebuild-remote ...)
+# Prefer the home LAN address when its SSH port answers within 2s, else fall back to the tailnet.
+build_host := `if timeout 2 bash -c '</dev/tcp/10.100.102.125/22' 2>/dev/null; then echo remote@10.100.102.125; else echo remote@server; fi`
+
+# SSH options for nix remote builds/copies, exported so every recipe gets NIX_SSHOPTS
+export NIX_SSHOPTS := "-F " + env_var('HOME') + "/.ssh/config -i " + env_var('HOME') + "/.ssh/id_ed25519 -o UserKnownHostsFile=" + env_var('HOME') + "/.ssh/known_hosts"
+
 # base files needed to be staged by git before building something in nix
 _base_nix_git_stage:
   git add --all -- flake.nix flake.lock nix/
@@ -30,12 +37,18 @@ rollback-user:
 # Stage all configuration sources, then check the rebuild without building or switching.
 [group('nix')]
 dry-rebuild: _base_nix_git_stage
-  nixos-rebuild dry-build --flake .
+  nixos-rebuild dry-build --flake . --build-host {{build_host}}
 
 [group('nix')]
-rebuild:
-  @just _base_nix_git_stage \
-  && sudo nice -19 nixos-rebuild switch --flake .
+rebuild: _base_nix_git_stage
+  # -C: compress SSH traffic to the build host. ControlMaster/ControlPersist: reuse one connection for the
+  # many copy/build SSH calls nixos-rebuild makes, instead of a fresh handshake each time.
+  sudo NIX_SSHOPTS="$NIX_SSHOPTS -C -o ControlMaster=auto -o ControlPath=/tmp/nix-ssh-%C -o ControlPersist=10m" nice -19 nixos-rebuild switch --flake . --build-host {{build_host}} --use-substitutes
+
+# Build the server configuration on the server itself (remote build), then switch it over SSH.
+[group('nix')]
+rebuild-server: _base_nix_git_stage
+  nixos-rebuild switch --flake .#server --build-host remote@server --target-host remote@server --use-substitutes --elevate=sudo --ask-sudo-password
 
 # Boot the test VM's login screen and desktop via noVNC on localhost:6080.
 [group('nix')]
@@ -89,12 +102,12 @@ show-flake:
 
 [group('nix')]
 update-all-dependencies:
-  sudo nix flake update && just rebuild && just collect-garbage
+  sudo NIX_SSHOPTS="$NIX_SSHOPTS" nix flake update && just rebuild && just collect-garbage
 
   # NOTE: after collecting garbage, I re-fetch the flake to store in order for neovim to not complaint that the flake doesn't exists
 [group('nix')]
 collect-garbage days="30" home_manager_days="90" nixos_days="90":
-  sudo nix-env -p /nix/var/nix/profiles/system --delete-generations {{nixos_days}}d \
+  sudo NIX_SSHOPTS="$NIX_SSHOPTS" nix-env -p /nix/var/nix/profiles/system --delete-generations {{nixos_days}}d \
   && nix-env -p ~/.local/state/nix/profiles/home-manager --delete-generations {{home_manager_days}}d \
   && nix-collect-garbage --delete-older-than {{days}}d \
   && nix flake prefetch # prefetch-inputs
@@ -102,5 +115,4 @@ collect-garbage days="30" home_manager_days="90" nixos_days="90":
 [group('nix')]
 debug:
   echo press ':r' to reload variables \
-  && nixos-rebuild repl --flake . 
-
+  && nixos-rebuild repl --flake . --build-host {{build_host}}
