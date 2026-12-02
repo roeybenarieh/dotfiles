@@ -1,7 +1,7 @@
 //! Music widget for Hyprlock. Reads the active MPRIS player directly over D-Bus.
 //!
-//! `--watch` keeps the text and art cache files current. It wakes only on D-Bus
-//! signals: a player appearing or vanishing, or an MPRIS property changing.
+//! `--watch` keeps the text and art cache files current using D-Bus signals,
+//! with periodic refreshes to recover from transient player or bus errors.
 //! Position, length and progress bar are read live by hyprlock via the CLI.
 
 use std::collections::hash_map::DefaultHasher;
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use dbus::arg::PropMap;
 use dbus::blocking::Connection;
@@ -88,8 +88,40 @@ fn select_player(players: Vec<Player>) -> Option<Player> {
         .min_by_key(rank)
 }
 
+const PLAYERCTLD: &str = "org.mpris.MediaPlayer2.playerctld";
+
+/// playerctld proxies the most recently active player on one bus name, so it
+/// avoids enumerating every MPRIS player. Returns None when it is not running
+/// or no player is playing or paused, and the caller falls back to enumeration.
+fn playerctld_player() -> Option<Player> {
+    let conn = dbus::ffidisp::Connection::get_private(dbus::ffidisp::BusType::Session).ok()?;
+    let player = Player::new(conn, PLAYERCTLD.to_string(), 500).ok()?;
+    matches!(player.get_playback_status(), Ok(PlaybackStatus::Playing | PlaybackStatus::Paused))
+        .then_some(player)
+}
+
+/// One player that fails to initialize (e.g. playerctld) must not hide the others,
+/// so failures are logged to stderr and skipped instead of aborting the whole list.
 fn current_player(finder: &PlayerFinder) -> Option<Player> {
-    select_player(finder.find_all().unwrap_or_default())
+    if let Some(player) = playerctld_player() {
+        return Some(player);
+    }
+    let players = match finder.iter_players() {
+        Ok(iter) => iter
+            .filter_map(|p| match p {
+                Ok(p) => Some(p),
+                Err(err) => {
+                    eprintln!("hyprlock-music: skipping player: {err}");
+                    None
+                }
+            })
+            .collect(),
+        Err(err) => {
+            eprintln!("hyprlock-music: listing players failed: {err}");
+            Vec::new()
+        }
+    };
+    select_player(players)
 }
 
 fn status_of(player: Option<&Player>) -> Option<PlaybackStatus> {
@@ -130,7 +162,12 @@ fn player_display(player: Option<&Player>) -> String {
     let Some(player) = player else {
         return "Unknown".into();
     };
-    let icon = match short_name(player) {
+    // Through playerctld the bus name is always "playerctld", so use the real identity.
+    let name = match short_name(player) {
+        "playerctld" => player.identity().to_lowercase(),
+        other => other.to_string(),
+    };
+    let icon = match name.as_str() {
         "spotify" => "󰓇  Spotify",
         "firefox" => "󰈹  Firefox",
         "chromium" => "󰊯  Chromium",
@@ -378,12 +415,22 @@ fn refresh(env: &Env, finder: &PlayerFinder) {
     }
 }
 
+// Each PlayerFinder subscribes to all D-Bus name changes. Keeping it around
+// without consuming its events accumulates messages indefinitely, so the
+// watcher uses a fresh, short-lived finder for each metadata refresh.
+fn refresh_with_fresh_finder(env: &Env) {
+    match PlayerFinder::new() {
+        Ok(finder) => refresh(env, &finder),
+        Err(err) => eprintln!("hyprlock-music: cannot connect to session bus: {err}"),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Watch loop
 // ---------------------------------------------------------------------------
 
 /// Block until a player appears or vanishes or an MPRIS property changes.
-fn watch(env: &Env, finder: &PlayerFinder) -> ! {
+fn watch(env: &Env) -> ! {
     // Single thread: callbacks only set a flag, and the loop below refreshes.
     let dirty = Arc::new(AtomicBool::new(false));
 
@@ -414,15 +461,18 @@ fn watch(env: &Env, finder: &PlayerFinder) -> ! {
         )
         .expect("match PropertiesChanged");
 
-    refresh(env, finder);
+    refresh_with_fresh_finder(env);
+    let interval = Duration::from_secs(30);
+    let mut last_refresh = Instant::now();
     loop {
-        // Blocks until the bus delivers a message, then runs its callback.
-        if connection.process(Duration::from_secs(3600)).is_err() {
+        // Recover from transient D-Bus errors even when no player emits a signal.
+        if connection.process(interval.saturating_sub(last_refresh.elapsed())).is_err() {
             eprintln!("hyprlock-music: D-Bus connection lost");
             std::process::exit(1);
         }
-        if dirty.swap(false, Ordering::Relaxed) {
-            refresh(env, finder);
+        if dirty.swap(false, Ordering::Relaxed) || last_refresh.elapsed() >= interval {
+            refresh_with_fresh_finder(env);
+            last_refresh = Instant::now();
         }
     }
 }
@@ -453,12 +503,14 @@ fn main() {
     let _ = fs::create_dir_all(&env.cache_dir);
     let _ = fs::create_dir_all(&env.art_dir);
     let arg = env::args().nth(1).unwrap_or_default();
+    if arg == "--watch" {
+        watch(&env);
+    }
     let finder = PlayerFinder::new().expect("connect to session bus");
     let player = current_player(&finder);
     let player = player.as_ref();
 
     match arg.as_str() {
-        "--watch" => watch(&env, &finder),
         "--title" => println!("{}", title_markup(&env, player)),
         "--artist" => println!("{}", artist_markup(&env, player)),
         "--status" => println!("{}", status_icon(status_of(player))),
