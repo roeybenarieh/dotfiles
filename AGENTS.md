@@ -20,6 +20,18 @@ Examples of expensive commands:
 
 Nix code that only makes sense in the context of subject X belongs in X's module, even if it configures another program. Example: a Chromium bookmark for the Prometheus UI goes in the prometheus module, so disabling prometheus also removes the bookmark.
 
+## Activation scripts vs. systemd user services
+
+Prefer a `systemd.user.services` oneshot (`Type = "oneshot"; RemainAfterExit = true; Install.WantedBy = [ "default.target" ];`) over `home.activation` for work that does not have to run inside the switch. Use `home.activation` only when one of these holds:
+
+- It must run before or after a specific Home Manager step, such as `linkGeneration` or `writeBoundary`, and systemd cannot express that ordering. Example: `codexRemoveWritableConfig` / `codexWritableConfig`.
+- It must run on every switch and the timing matters, such as clearing a cache that goes stale whenever packages change. Example: `clearRofiDrunCache`.
+- It needs the switch's own environment or output, for example a path that only exists during activation.
+
+Otherwise use a user service. It runs at login, retries on failure, and is visible in `systemctl --user status`. It does not block or fail `home-manager switch`, and it has no 60-second network-timeout risk during a switch. Make the script idempotent: check whether the work is already done and exit early. Use `systemd` for network-dependent work.
+
+Use a NixOS `systemd.services` unit (not a user service) for work that must run as root or before login.
+
 ## Overview
 
 NixOS + Home Manager dotfiles using [Nix Flakes](https://nixos.wiki/wiki/Flakes) and [Snowfall Lib](https://snowfall.org/guides/lib/quickstart/) for modular configuration. Namespace: `extra`.
@@ -98,8 +110,8 @@ Options are exposed under `extra.<module-name>` and enabled in `nix/homes/` or `
 
 | Input                | Purpose                   |
 | -------------------- | ------------------------- |
-| `nixpkgs` (master)   | Stable packages           |
-| `nixpkgs-unstable`   | Bleeding-edge packages    |
+| `nixpkgs` (nixos-unstable) | Fully Hydra-cached packages |
+| `llm-agents-nix`     | opencode/claude-code/codex (own nixpkgs, numtide cache) |
 | `home-manager`       | User-level config         |
 | `stylix`             | Unified theming           |
 | `spicetify-nix`      | Spotify customization     |
