@@ -25,6 +25,7 @@ in
       ambxst = disabled;
     };
     desktop.displayManager.plasma = enabled;
+    desktop.keyring = enabled;
     optimizeMemory = enabled;
     docker = enabled;
     litellm = {

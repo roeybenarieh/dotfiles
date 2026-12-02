@@ -65,6 +65,8 @@ with lib.extra;
     };
   };
 
+  services.gnome-keyring.enable = osConfig.extra.desktop.keyring.enable or false;
+
   home = {
     username = "roey";
     homeDirectory = "/home/roey";
