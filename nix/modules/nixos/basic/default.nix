@@ -34,6 +34,8 @@ in
     users.users = {
       remote = {
         isNormalUser = true;
+        linger = true; # Keep user services running without an open login session.
+        uid = 1002; # Pin remote's uid to the value already on disk so it cannot drift between rebuilds.
         extraGroups = [
           "networkmanager"
           "wheel" # Enable ‘sudo’ for the user.
