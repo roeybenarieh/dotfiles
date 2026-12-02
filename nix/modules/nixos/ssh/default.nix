@@ -11,13 +11,14 @@ in
   };
 
   config = mkIf cfg.enable {
+    ${namespace}.security = enabled;
+
     # Enable the OpenSSH daemon(sshd).
     services.openssh = {
       enable = true;
       settings = {
         PasswordAuthentication = true;
-        KbdInteractiveAuthentication =
-          true; # ask for each autherazation interactivly
+        KbdInteractiveAuthentication = true; # ask for each autherazation interactivly
         UsePAM = true;
 
         # security related
