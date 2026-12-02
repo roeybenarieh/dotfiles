@@ -9,17 +9,6 @@ with lib.${namespace};
   ${namespace} = {
     networking.hostName = "server";
     containerization.k3s = enabled;
-    observability = {
-      grafana = enabled;
-      metrics = {
-        scraping = {
-          node = enabled;
-        };
-        prometheus = {
-          enable = true;
-        };
-      };
-    };
     ssh = enabled;
     tailscale = {
       enable = true;
