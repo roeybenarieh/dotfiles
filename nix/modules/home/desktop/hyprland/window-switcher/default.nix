@@ -1,4 +1,4 @@
-{ namespace, lib, config, ... }:
+{ namespace, lib, config, pkgs, ... }:
 
 with lib;
 with lib.${namespace};
@@ -13,6 +13,9 @@ in
   config = mkIf cfg.enable {
     programs.hyprshell = {
       enable = true;
+      # The flake's own package is compiled from source with crane (~300 crates);
+      # nixpkgs ships the same version from cache.nixos.org.
+      package = pkgs.hyprshell;
       settings.windows = {
         enable = true;
         switch = {
