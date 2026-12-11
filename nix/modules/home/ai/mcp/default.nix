@@ -29,6 +29,10 @@ let
   # "uvx" string, which would depend on PATH lookup at runtime.
   uvx = lib.getExe' pkgs.uv "uvx";
 
+  # headroom-ai only ships wheels up to CPython 3.13. Without this pin, uvx picks the
+  # newest interpreter on PATH (3.15 on server) and the install fails to resolve.
+  headroomPython = "${pkgs.python313}/bin/python3";
+
   # The `headroom` entry script re-execs the venv's `python`, so the kernel
   # process name (what top/ps/htop show) is just "python". comm comes from the
   # exec'd filename and can't be set by systemd, so set it in-process via
@@ -63,10 +67,25 @@ let
     ${lib.getExe' pkgs.unzip "unzip"} -p ${headroomOpencodeWheel} headroom/providers/opencode/_dist/index.js > $out/index.js
     echo '{"name":"headroom-opencode","private":true,"type":"module"}' > $out/package.json
   '';
+
+  headroomCommand = [ uvx "--python" headroomPython "--from" "headroom-ai[mcp]@latest" "headroom" "mcp" "serve" ];
+  serenaCommand = [
+    uvx
+    "--from"
+    "git+https://github.com/oraios/serena"
+    "serena"
+    "start-mcp-server"
+    "--project-from-cwd"
+    "--context"
+    "claude-code"
+    "--open-web-dashboard"
+    "False"
+  ];
 in
 {
   options.${namespace}.mcp = with types; {
     enable = mkBoolOpt false "Enable the shared MCP (Model Context Protocol) server registry, consumed by AI coding harnesses (Claude Code, Codex, ...) via their `enableMcpIntegration` option.";
+    browser = mkOpt (enum [ "extension" "headless" ]) "extension" "How the `playwright` MCP server gets a browser: \"extension\" drives the desktop Chromium through the Playwright extension (laptop); \"headless\" launches the Nix Chromium package with no display (servers).";
   };
 
   config = mkIf cfg.enable {
@@ -85,7 +104,18 @@ in
         # Credentials (PLAYWRIGHT_MCP_EXTENSION_TOKEN) live in
         # ~/.config/playwright-mcp/env (chmod 600), sourced at launch so they
         # never reach /nix/store. Same pattern as the gmail server below.
-        playwright = {
+        playwright = if cfg.browser == "headless" then {
+          command = lib.getExe (pkgs.writeShellApplication {
+            name = "playwright-mcp-headless";
+            runtimeInputs = [ pkgs.nodejs ];
+            text = ''
+              # Headless Chromium from nixpkgs: no display or desktop login needed.
+              export PLAYWRIGHT_MCP_EXECUTABLE_PATH="${pkgs.chromium}/bin/chromium"
+              # Pinned like the extension server below.
+              exec npx -y @playwright/mcp@0.0.83 --headless --isolated
+            '';
+          });
+        } else {
           command = lib.getExe (pkgs.writeShellApplication {
             name = "playwright-mcp-extension";
             runtimeInputs = [ pkgs.nodejs ];
@@ -116,22 +146,12 @@ in
         # inherited PYTHONPATH so it only ever sees the `uvx`-managed one.
         headroom = {
           command = uvx;
-          args = [ "--from" "headroom-ai[mcp]@latest" "headroom" "mcp" "serve" ];
+          args = builtins.tail headroomCommand;
           env.PYTHONPATH = "";
         };
         serena = {
           command = uvx;
-          args = [
-            "--from"
-            "git+https://github.com/oraios/serena"
-            "serena"
-            "start-mcp-server"
-            "--project-from-cwd"
-            "--context"
-            "claude-code"
-            "--open-web-dashboard"
-            "False"
-          ];
+          args = builtins.tail serenaCommand;
           env.PYTHONPATH = "";
         };
         # Gmail over IMAP (app password, no OAuth). Credentials are NOT in
@@ -163,7 +183,7 @@ in
         Description = "Headroom context-optimization proxy for Anthropic API traffic";
       };
       Service = {
-        ExecStart = "${uvx} --from headroom-ai[proxy]@latest python ${headroomProxyScript}";
+        ExecStart = "${uvx} --python ${headroomPython} --from headroom-ai[proxy]@latest python ${headroomProxyScript}";
         Environment = [
           "PYTHONPATH=" # see the PYTHONPATH note above
           # headroom defers tool schemas behind Anthropic's server-side
@@ -223,6 +243,24 @@ in
     # to an untrusted origin". Name the proxy as that origin.
     ${namespace}.opencode.environment = mkIf config.${namespace}.opencode.enable {
       ANTHROPIC_BASE_URL = "http://127.0.0.1:${toString headroomProxyPort}";
+    };
+    # OpenCode's auto protocol probe (2026-07-28 first) fails against these
+    # stdio servers, which only speak the legacy initialize handshake. The
+    # Home Manager OpenCode converter drops unknown keys such as `protocol`,
+    # so these entries go in settings.mcp, which overrides the converted ones.
+    programs.opencode.settings.mcp = mkIf config.${namespace}.opencode.enable {
+      headroom = {
+        type = "local";
+        command = headroomCommand;
+        environment.PYTHONPATH = "";
+        protocol = "legacy";
+      };
+      serena = {
+        type = "local";
+        command = serenaCommand;
+        environment.PYTHONPATH = "";
+        protocol = "legacy";
+      };
     };
     programs.opencode.settings.plugins = mkIf config.${namespace}.opencode.enable (mkBefore [
       {
