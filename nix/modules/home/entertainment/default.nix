@@ -14,6 +14,9 @@ let
       install -Dm755 target/${pkgs.stdenv.hostPlatform.rust.rustcTarget}/release/libspotifyadblock.so $out/lib/spotify-adblock.so
     '';
   };
+  spotify-adblock-wrapper = pkgs.writeShellScriptBin "spotify-adblock" ''
+    exec ${pkgs.coreutils}/bin/env LD_PRELOAD=${spotify-adblock}/lib/spotify-adblock.so ${pkgs.spotify}/bin/spotify "$@"
+  '';
 in
 {
   options.${namespace}.entertainment = with types; {
@@ -25,6 +28,7 @@ in
       stremio-linux-shell
       krita
       spotify
+      spotify-adblock-wrapper
     ];
 
     # Disable Stremio streaming cache — improves playback smoothness significantly.
@@ -41,9 +45,10 @@ in
     # Track upstream's own config.toml
     xdg.configFile."spotify-adblock/config.toml".source = "${inputs.spotify-adblock}/config.toml";
 
+    # Exec uses the profile wrapper so the path survives store garbage collection.
     xdg.desktopEntries.spotify = {
       name = "Spotify";
-      exec = "${pkgs.coreutils}/bin/env LD_PRELOAD=${spotify-adblock}/lib/spotify-adblock.so spotify %U";
+      exec = "spotify-adblock %U";
       terminal = false;
       icon = "spotify-client";
       type = "Application";
