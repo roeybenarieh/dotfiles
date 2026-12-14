@@ -1,4 +1,4 @@
-{ namespace, lib, config, pkgs, inputs, ... }:
+{ namespace, lib, config, pkgs, ... }:
 
 with lib;
 with lib.${namespace};
@@ -49,7 +49,8 @@ in
         display-drun = "";
         icon-theme = "Papirus";
         drun-display-format = "{name}";
-        drun-use-desktop-cache = true;
+        # NixOS-only rebuilds may not activate Home Manager, so rescan on launch.
+        drun-use-desktop-cache = false;
         matching = "fuzzy";
         sort = true;
         sorting-method = "fzf";
@@ -201,14 +202,6 @@ in
           end
         end, { release = true })
       end
-    '';
-
-    # `drun-use-desktop-cache` speeds up rofi but goes stale whenever a
-    # rebuild adds/removes a .desktop entry, hiding new apps from the
-    # launcher until the cache is cleared. Drop it on every activation so it
-    # gets rebuilt fresh on the next launcher open.
-    home.activation.clearRofiDrunCache = inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      $DRY_RUN_CMD rm -f $VERBOSE_ARG "$HOME/.cache/rofi-drun-desktop.cache" "$HOME/.cache/rofi3.druncache"
     '';
   };
 }

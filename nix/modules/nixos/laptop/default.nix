@@ -58,6 +58,7 @@ in
 
       systemPackages = with pkgs; [
         libinput-gestures
+        snapshot # GNOME Camera
         wmctrl # needed by libinput-gestures to switch workspaces
         xdotool
         bluejay # bluetooth manager
