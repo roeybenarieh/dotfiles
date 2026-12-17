@@ -53,10 +53,26 @@ in
       '';
     };
 
-    # --no-block lets udev finish without waiting for the systemd job.
-    # Restart queues another check even if the previous check is still running.
-    services.udev.extraRules = ''
-      SUBSYSTEM=="power_supply", ACTION=="add|change|remove", RUN+="${pkgs.systemd}/bin/systemctl --no-block restart ac-power-sleep-inhibitor-update.service"
-    '';
+    # Kernel power_supply uevents do not fire on this hardware, so follow UPower's
+    # D-Bus PropertiesChanged signals instead. Only OnBattery (root object) and
+    # Online (line power device) are acted on; everything else is ignored.
+    systemd.services.ac-power-sleep-inhibitor-watch = {
+      description = "Reconcile AC sleep inhibitor on UPower power-source changes";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "upower.service" ];
+      after = [ "upower.service" ];
+      serviceConfig = {
+        Restart = "always";
+        RestartSec = 1;
+      };
+      script = ''
+        ${pkgs.systemd}/bin/busctl monitor --system \
+          --match="type=signal,sender=org.freedesktop.UPower,interface=org.freedesktop.DBus.Properties,member=PropertiesChanged" \
+          | ${pkgs.gnugrep}/bin/grep --line-buffered -E 'STRING "(OnBattery|Online)"' \
+          | while read -r _; do
+              ${pkgs.systemd}/bin/systemctl --no-block start ac-power-sleep-inhibitor-update.service
+            done
+      '';
+    };
   };
 }
