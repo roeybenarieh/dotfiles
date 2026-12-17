@@ -42,7 +42,7 @@ with lib.extra;
         python = enabled;
       };
     };
-    game-dev = enabled;
+    game-dev = disabled;
     office = enabled;
     codex = enabled;
     opencode = {
