@@ -17,6 +17,10 @@ with lib.extra;
       enable = true;
       server.enable = osConfig.extra.opencode-serve.enable or false;
     };
+    t3code = {
+      enable = true;
+      server.enable = true;
+    };
   };
 
   home = {
