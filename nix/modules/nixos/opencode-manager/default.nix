@@ -6,7 +6,7 @@ let
   owner = config.users.users.${cfg.user};
   dataDir = "/var/lib/opencode-manager";
   dbPath = "${dataDir}/data/opencode.db";
-  sqlite = "${pkgs.sqlite}/bin/sqlite3";
+  sqlite = "${pkgs.sqlite}/bin/sqlite3 -cmd '.timeout 10000'";
 
   # The Manager keeps its internal token (used by `ocm` clients) in app_secrets
   # and generates a random one on first use. Write the shared token from
@@ -29,8 +29,12 @@ let
 
     now=$(${pkgs.coreutils}/bin/date +%s%3N)
     ${sqlite} ${dbPath} "INSERT INTO app_secrets (key, value, created_at, updated_at) VALUES ('internal_token', '$token', $now, $now) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
-    ${pkgs.systemd}/bin/systemctl restart docker-opencode-manager.service
+    # --no-block: this unit Requires= the container, so a blocking restart would stop this run midway.
+    ${pkgs.systemd}/bin/systemctl --no-block restart docker-opencode-manager.service
   '';
+
+  # Sign-in is refused unless the Origin is trusted, and localhost may not be in trustedOrigins.
+  origin = builtins.head (cfg.trustedOrigins ++ [ "http://localhost:${toString cfg.port}" ]);
 
   # Registers `cfg.servers` through the Manager's own admin sign-in and REST
   # API, so the Manager encrypts each stored password itself. Names that are
@@ -50,7 +54,7 @@ let
     done
 
     ${pkgs.jq}/bin/jq -n --arg e "$admin_email" --arg p "$admin_password" '{email: $e, password: $p}' \
-      | ${pkgs.curl}/bin/curl -fsS -o /dev/null -c "$jar" -H 'Content-Type: application/json' -H "Origin: $base" \
+      | ${pkgs.curl}/bin/curl -fsS -o /dev/null -c "$jar" -H 'Content-Type: application/json' -H ${escapeShellArg "Origin: ${origin}"} \
           --data @- "$base/api/auth/sign-in/email"
 
     existing=$(${pkgs.curl}/bin/curl -fsS -b "$jar" "$base/api/opencode-servers")
@@ -64,7 +68,7 @@ let
           --arg s ${escapeShellArg server.username} \
           --rawfile p ${escapeShellArg server.passwordFile} \
           '{name: $n, baseUrl: $u, username: $s, password: ($p | rtrimstr("\n")), enabled: true}' \
-          | ${pkgs.curl}/bin/curl -fsS -o /dev/null -b "$jar" -H 'Content-Type: application/json' -H "Origin: $base" \
+          | ${pkgs.curl}/bin/curl -fsS -o /dev/null -b "$jar" -H 'Content-Type: application/json' -H ${escapeShellArg "Origin: ${origin}"} \
               --data @- "$base/api/opencode-servers"
       fi
     '') cfg.servers}
@@ -146,9 +150,17 @@ in
         wantedBy = [ "multi-user.target" ];
         serviceConfig = {
           Type = "oneshot";
-          RemainAfterExit = true;
           ExecStart = "${seedToken}";
+          Restart = "on-failure";
+          RestartSec = 30;
         };
+      };
+
+      # Seed again whenever the env file changes, so rotating INTERNAL_TOKEN needs no rebuild.
+      systemd.paths.opencode-manager-token = {
+        description = "Watch the OpenCode Manager env file for token changes";
+        wantedBy = [ "multi-user.target" ];
+        pathConfig.PathChanged = cfg.envFile;
       };
 
       systemd.services.opencode-manager-servers = mkIf (cfg.servers != [ ]) {
@@ -159,6 +171,8 @@ in
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
+          Restart = "on-failure";
+          RestartSec = 30;
           ExecStart = "${registerServers}";
         };
       };
