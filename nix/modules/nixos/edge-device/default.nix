@@ -30,10 +30,6 @@ in
         ];
         shell = pkgs.zsh;
       };
-      remote.extraGroups = [
-        "libvirtd" # for using libvirtd VM technology
-        "input" # permission to access input devices
-      ];
     };
 
     # change screen's colour temperature at night
@@ -43,6 +39,21 @@ in
     };
     services.geoclue2 = enabled;
     location.provider = "geoclue2";
+
+    # AdGuard DNS - ad blocking and tracking protection
+    networking.networkmanager.dns = "systemd-resolved";
+    services.resolved = {
+      enable = true;
+      settings.Resolve = {
+        DNS = [
+          "94.140.14.14#dns.adguard-dns.com"
+          "94.140.15.15#dns.adguard-dns.com"
+          "2a10:50c0::ad1:ff#dns.adguard-dns.com"
+          "2a10:50c0::ad2:ff#dns.adguard-dns.com"
+        ];
+        DNSOverTLS = "yes";
+      };
+    };
 
     # Enable CUPS to print documents.
     services.printing.enable = true;
