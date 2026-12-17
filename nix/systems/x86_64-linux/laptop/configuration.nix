@@ -68,6 +68,19 @@ in
       enable = true;
       port = 4096;
     };
+    syncthing = {
+      enable = true;
+      user = "roey";
+      folders = [
+        { id = "documents"; path = "/home/roey/Documents"; }
+        { id = "dotfiles"; path = "/home/roey/.dotfiles"; }
+      ];
+      peer = {
+        name = "server";
+        deviceId = "GXXTGZF-E5GROYZ-3R7EWZP-7YZWY6U-IXBLQ6N-POATXCI-6G3DIHT-TFDDFAN";
+        address = "tcp://100.74.114.54:22000";
+      };
+    };
     laptop = enabled;
     razer = enabled;
     graphics = {

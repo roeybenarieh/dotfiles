@@ -16,6 +16,19 @@ with lib.${namespace};
       operator = "remote";
     };
     opencode-serve.enable = true;
+    syncthing = {
+      enable = true;
+      user = "remote";
+      folders = [
+        { id = "documents"; path = "/home/remote/Documents"; }
+        { id = "dotfiles"; path = "/home/remote/.dotfiles"; }
+      ];
+      peer = {
+        name = "laptop";
+        deviceId = "VJU6QD2-PQU4UGW-CF5GWHB-YHKA7CZ-QGSMYPS-MVT3GAX-BG7DRSC-QCDQ4QU";
+        address = "tcp://100.122.121.95:22000";
+      };
+    };
     opencode-manager = {
       enable = true;
       trustedOrigins = [ "http://server:5003" "http://localhost:5003" ];
