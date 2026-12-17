@@ -20,13 +20,28 @@ let
       exec 9>"$XDG_RUNTIME_DIR/nvim-wrapper-output.lock"
       ${pkgs.util-linux}/bin/flock 9
 
+      # Moving the terminal off/on screen must not play Hyprland's window animation.
+      noanim() { ${hyprctl} dispatch "hl.dsp.window.set_prop({ prop = 'no_anim', value = '$1', window = 'address:$addr' })" >/dev/null || true; }
+
+      point_at_window() {
+        local position
+        position=$(${hyprctl} -j clients | ${getExe pkgs.jq} -er --arg addr "$1" '.[] | select(.address == $addr and .mapped) | "hl.dsp.cursor.move({ x = \((.at[0] + .size[0] / 2) | floor), y = \((.at[1] + .size[1] / 2) | floor) })"') || return 0
+        ${hyprctl} dispatch "$position" >/dev/null
+      }
+
+      disable_place="if neovide_place then neovide_place:set_enabled(false) end"
       restore_terminal() {
         ${pkgs.util-linux}/bin/flock 9
+        ${hyprctl} eval "$disable_place" >/dev/null || true
+        noanim 1
         ${hyprctl} dispatch "hl.dsp.window.move({ workspace = $workspace, window = 'address:$addr' })" >/dev/null
+        noanim 0
         # Other Neovide sessions may still be using this output.
         if ! ${hyprctl} -j workspaces | ${getExe pkgs.jq} -e --arg output "$output" 'any(.[]; .monitor == $output and .windows > 0)' >/dev/null; then
           ${hyprctl} output remove "$output" >/dev/null
         fi
+        # Removing an output can warp the pointer to the first physical monitor.
+        point_at_window "$addr"
         ${pkgs.util-linux}/bin/flock -u 9
       }
       trap restore_terminal EXIT
@@ -34,14 +49,29 @@ let
       trap 'exit 143' TERM
       trap 'exit 129' HUP
       if ! ${hyprctl} -j monitors | ${getExe pkgs.jq} -e --arg output "$output" 'any(.[]; .name == $output)' >/dev/null; then
-        # Keep the virtual screen far away so the pointer cannot drift into it.
-        ${hyprctl} eval "hl.monitor({ output = '$output', mode = '640x480@60', position = '-100000x-100000', scale = 1 })" >/dev/null
         ${hyprctl} output create headless "$output" >/dev/null
       fi
       hidden_workspace=$(${hyprctl} -j monitors | ${getExe pkgs.jq} -er --arg output "$output" '.[] | select(.name == $output) | .activeWorkspace.id')
+      noanim 1
       ${hyprctl} dispatch "hl.dsp.window.move({ workspace = $hidden_workspace, follow = false, window = 'address:$addr' })" >/dev/null
+      noanim 0
+      # Open the window directly on the terminal's workspace (a move after
+      # mapping would animate). Not "silent": the new window must take focus,
+      # else focus stays on the parked terminal and the cursor follows it to
+      # the hidden output. The rule stays on only until the window maps, while
+      # the lock keeps other launches from racing it.
+      ${hyprctl} eval "_G.neovide_place = hl.window_rule({ name = 'neovide-place-$$', match = { class = 'neovide' }, workspace = '$workspace' })" >/dev/null
+      env -u HL_INITIAL_WORKSPACE_TOKEN ${getExe pkgs.neovide} --no-fork "$@" 9>&- 2>/dev/null &
+      neovide_pid=$!
+      while kill -0 "$neovide_pid" 2>/dev/null &&
+        ! neovide_addr=$(${hyprctl} -j clients | ${getExe pkgs.jq} -er --argjson pid "$neovide_pid" '.[] | select(.pid == $pid and .mapped) | .address'); do
+        sleep 0.05
+      done
+      ${hyprctl} eval "$disable_place" >/dev/null
+      # Use the mapped window, not a saved cursor position on another display.
+      if [[ -n "$neovide_addr" ]]; then point_at_window "$neovide_addr"; fi
       ${pkgs.util-linux}/bin/flock -u 9
-      ${getExe pkgs.neovide} --no-fork "$@" 9>&- 2>/dev/null
+      wait "$neovide_pid"
     else
       win_id=$(${getExe pkgs.xdotool} getactivewindow)
       ${getExe pkgs.xdotool} windowunmap "$win_id"
@@ -57,6 +87,12 @@ in
   };
 
   config = mkIf cfg.enable {
+    # Runtime monitor rules disappear on reload, letting the auto-position rule
+    # insert this output between physical displays after a rebuild.
+    wayland.windowManager.hyprland.extraConfig = mkIf config.wayland.windowManager.hyprland.enable ''
+      hl.monitor({ output = "NEOVIDE-HIDDEN", mode = "640x480@60", position = "-100000x-100000", scale = 1 })
+    '';
+
     programs.neovim = {
       enable = true;
       defaultEditor = true;
