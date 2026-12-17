@@ -10,6 +10,7 @@ with lib.${namespace};
     networking.hostName = "server";
     containerization.k3s = enabled;
     ssh = enabled;
+    remote-user = enabled;
     tailscale = {
       enable = true;
       operator = "remote";
