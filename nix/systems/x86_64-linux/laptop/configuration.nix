@@ -68,6 +68,10 @@ in
       enable = true;
       port = 4096;
     };
+    t3code = {
+      enable = true;
+      organization = "roey";
+    };
     syncthing = {
       enable = true;
       user = "roey";
