@@ -14,10 +14,10 @@ let
     current=$(${brightnessctl} get)
     ${brightnessctl} -s set "$((current * 70 / 100))"
   '';
-  # Restore the saved brightness, but never below 10% of max.
-  restoreMin10 = pkgs.writeShellScript "idle-restore" ''
+  # Restore the saved brightness, but never below 30% of max.
+  restoreMin30 = pkgs.writeShellScript "idle-restore" ''
     ${brightnessctl} -r
-    min=$(( $(${brightnessctl} max) * 10 / 100 ))
+    min=$(( $(${brightnessctl} max) * 30 / 100 ))
     if [ "$(${brightnessctl} get)" -lt "$min" ]; then
       ${brightnessctl} set "$min"
     fi
@@ -46,7 +46,7 @@ in
             timeout = 150;
             ignore_inhibit = false;
             on-timeout = "${dimBy30}";
-            on-resume = "${restoreMin10}";
+            on-resume = "${restoreMin30}";
           }
           {
             # 5 min: lock screen.
