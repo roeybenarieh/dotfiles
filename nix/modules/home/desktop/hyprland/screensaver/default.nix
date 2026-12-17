@@ -41,14 +41,14 @@ let
   '';
   music = "${hyprlockMusic}/bin/hyprlock-music";
 
-  # Locks the session. Runs hyprlock once; a second instance would fight the
-  # first for the session lock and keyboard focus.
+  # Keep the lock in its own scope: if hypridle crashes or is restarted,
+  # systemd must not terminate the lock along with hypridle's other children.
+  # The fixed scope name also prevents concurrent launches through this script.
   lockCmd = pkgs.writeShellScript "hyprlock-us" ''
-    ${pkgs.procps}/bin/pgrep -x hyprlock >/dev/null && exit 0
-
     ${pkgs.hyprland}/bin/hyprctl switchxkblayout all 0
 
-    exec ${config.programs.hyprlock.package}/bin/hyprlock
+    exec ${pkgs.systemd}/bin/systemd-run --user --scope --collect \
+      --unit=hyprlock-session ${config.programs.hyprlock.package}/bin/hyprlock
   '';
 in
 {
