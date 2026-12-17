@@ -8,9 +8,9 @@ let
   rofi = "${config.programs.rofi.finalPackage}/bin/rofi";
 
   # rofi custom "mode" script for cliphist: on list, prints each history
-  # entry (decoding images to temp files so rofi can show them as icons via
-  # `-show-icons`); on selection (passed as $1), decodes and copies that
-  # entry to the clipboard.
+  # entry, with image entries naming a thumbnail:// icon that rofi renders
+  # on demand via cliphist-thumbnail; on selection (passed as $1), decodes
+  # and copies that entry to the clipboard.
   #
   # Based on cliphist's own contrib/cliphist-rofi-img
   # (https://github.com/sentriz/cliphist/blob/master/contrib/cliphist-rofi-img),
@@ -30,24 +30,44 @@ let
         # auto-paste keystroke can't be sent from here — it has to happen
         # after rofi (the caller) has actually exited and focus has
         # returned to the previously active window.
+        mkdir -p "$tmp_dir"
         touch "$tmp_dir/.selected"
         exit
       fi
 
-      rm -rf "$tmp_dir"
-      mkdir -p "$tmp_dir"
-
+      # Nothing is decoded here: rofi waits for this whole list before it
+      # opens, so image rows only name their thumbnail (key is
+      # "<id>-<format>-<W>x<H>", see cliphistThumbnail).
       # -preview-width widened so long text entries aren't cut off before
       # they even reach the (also widened) rofi window.
-      cliphist list -preview-width 300 | gawk -F'\t' -v tmp_dir="$tmp_dir" '
-        match($2, /^\[\[ binary data [^ ]+ [^ ]+ ([a-zA-Z0-9]+) [0-9]+x[0-9]+ \]\]$/, fmt) {
-          file = tmp_dir "/" $1 "." fmt[1]
-          system("cliphist decode " $1 " >" file)
-          print $1 "\t" $2 "\0icon\x1f" file
+      cliphist list -preview-width 300 | gawk -F'\t' '
+        match($2, /^\[\[ binary data [^ ]+ [^ ]+ ([a-zA-Z0-9]+) ([0-9]+x[0-9]+) \]\]$/, fmt) {
+          print $0 "\0icon\x1fthumbnail://" $1 "-" fmt[1] "-" fmt[2]
           next
         }
         { print }
       '
+    '';
+  };
+
+  # rofi -preview-cmd: renders the thumbnail for one image entry. rofi only
+  # calls it (as `cliphist-thumbnail <key> <output> <size>`) for rows it
+  # actually draws, and caches the result under ~/.cache/thumbnails, so each
+  # image is decoded once rather than on every open.
+  cliphistThumbnail = pkgs.writeShellApplication {
+    name = "cliphist-thumbnail";
+    runtimeInputs = [ pkgs.cliphist pkgs.gdk-pixbuf ];
+    text = ''
+      id="''${1%%-*}"
+      output="$2"
+      tmp=$(mktemp)
+      trap 'rm -f "$tmp"' EXIT
+
+      cliphist decode "$id" > "$tmp"
+      # Written beside the target and renamed, so an interrupted run can't
+      # leave a truncated thumbnail that rofi would keep showing.
+      gdk-pixbuf-thumbnailer -s "$3" "$tmp" "$output.partial.png"
+      mv "$output.partial.png" "$output"
     '';
   };
 
@@ -85,7 +105,11 @@ let
       marker="$tmp_dir/.selected"
       rm -f "$marker"
 
-      ${rofi} -show clipboard -modi clipboard:${cliphistRofiImg}/bin/cliphist-rofi-img -show-icons -theme-str '${clipboardTheme}'
+      ${rofi} -show clipboard \
+        -modi clipboard:${cliphistRofiImg}/bin/cliphist-rofi-img \
+        -show-icons \
+        -preview-cmd '${cliphistThumbnail}/bin/cliphist-thumbnail "{input}" "{output}" "{size}"' \
+        -theme-str '${clipboardTheme}'
 
       [[ -f "$marker" ]] || exit 0
       rm -f "$marker"
