@@ -16,6 +16,10 @@ with lib.${namespace};
       operator = "remote";
     };
     opencode-serve.enable = true;
+    t3code = {
+      enable = true;
+      organization = "roey";
+    };
     syncthing = {
       enable = true;
       user = "remote";
