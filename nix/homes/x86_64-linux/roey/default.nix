@@ -24,7 +24,10 @@ with lib.extra;
     };
     git = enabled;
     social = enabled;
-    terminal = enabled;
+    terminal = {
+      enable = true;
+      autofont = enabled;
+    };
     tmux = disabled;
     tor = enabled;
     windows = enabled;
