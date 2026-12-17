@@ -29,22 +29,7 @@ in
     }) ];
     nix.package = pkgs.lixPackageSets.stable.lix;
 
-    # Define a user account. Don't forget to set a password with ‘passwd’.
     programs.zsh = enabled;
-    users.users = {
-      remote = {
-        isNormalUser = true;
-        linger = true; # Keep user services running without an open login session.
-        uid = 1002; # Pin remote's uid to the value already on disk so it cannot drift between rebuilds.
-        extraGroups = [
-          "networkmanager"
-          "wheel" # Enable ‘sudo’ for the user.
-          "docker"
-          "k3s"
-        ];
-        shell = pkgs.zsh;
-      };
-    };
 
     # Perform garbage collection weekly to maintain low disk usage
     nix.gc = {
