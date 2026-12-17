@@ -165,18 +165,9 @@ in
     statusLine = {
       enable = mkBoolOpt false "Enable the Claude Code status line showing model, context usage, and cost.";
     };
-    litellm = {
-      enable = mkBoolOpt false "Route Claude Code through a local LiteLLM proxy.";
-      port = mkIntOpt 4000 "LiteLLM port (must match the NixOS litellm module).";
-      masterKey = mkstrOpt "sk-litellm" "LiteLLM master key — sent as ANTHROPIC_API_KEY so the proxy accepts the request.";
-    };
   };
 
   config = mkIf cfg.enable {
-    home.shellAliases = optionalAttrs cfg.litellm.enable {
-      claudefree = "ANTHROPIC_BASE_URL=http://localhost:${toString cfg.litellm.port} ANTHROPIC_AUTH_TOKEN=${cfg.litellm.masterKey} ANTHROPIC_API_KEY='' claude";
-    };
-
     home.packages = with pkgs; [
       claude-desktop-fhs # claude desktop app
       sox # for using voice
