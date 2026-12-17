@@ -53,18 +53,17 @@ with lib.extra;
       server.enable = osConfig.extra.opencode-serve.enable or false;
     };
     ocm = enabled;
+    t3code = {
+      enable = true;
+      desktop = false;
+      server = {
+        enable = true;
+        lan = false;
+      };
+    };
     claude = {
       enable = true;
       statusLine = enabled;
-      litellm = {
-        enable = false;
-        masterKey = "sk-1234";
-      };
-    };
-    omnigent = {
-      enable = true;
-      noAutoOpenBrowser = true;
-      tailscale.enable = true;
     };
   };
 
