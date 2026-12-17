@@ -7,7 +7,7 @@ let
 
   # Signs this machine in to the Manager with INTERNAL_TOKEN from the env file.
   # The token is piped on stdin so it never appears in the process list. Retries
-  # until the Manager answers, then exits (RemainAfterExit).
+  # until the Manager answers, then exits. A path unit runs it again when the env file changes.
   loginScript = pkgs.writeShellScript "ocm-login" ''
     set -eu
     token=$(${pkgs.gnused}/bin/sed -n 's/^INTERNAL_TOKEN=//p' ${escapeShellArg cfg.server.envFile})
@@ -50,11 +50,16 @@ in
       };
       Service = {
         Type = "oneshot";
-        RemainAfterExit = true;
         Restart = "on-failure";
         RestartSec = 30;
         ExecStart = "${loginScript}";
       };
+      Install.WantedBy = [ "default.target" ];
+    };
+
+    systemd.user.paths.ocm-login = {
+      Unit.Description = "Sign in to OpenCode Manager again when its env file changes";
+      Path.PathChanged = cfg.server.envFile;
       Install.WantedBy = [ "default.target" ];
     };
   };

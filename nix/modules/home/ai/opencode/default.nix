@@ -18,6 +18,14 @@ let
     (filterAttrs (_: type: type == "directory")
       (builtins.readDir "${agentSkillsSrc}/skills"));
 
+  # vercel-labs/skills: find-skills (skills.sh). Pinned to a commit.
+  findSkillsSrc = pkgs.fetchFromGitHub {
+    owner = "vercel-labs";
+    repo = "skills";
+    rev = "d6a9216cb6f70efaec9906aa923dd4a3d4b1f5a3";
+    hash = "sha256-9nv5+FGugK0emVPoSMDGOdBxVK2lS+/gzZsq3I1OTdY=";
+  };
+
   # llm-agents.nix ships OpenCode 2.x as `bin/opencode2` (so it can coexist
   # with its 1.x `opencode` package), but upstream's binary is `opencode` and
   # omnigent's opencode-native harness resolves only that name
@@ -75,6 +83,136 @@ let
   # Claude Pro/Max OAuth. The v2 line is published under npm's `next` tag (the
   # 1.x `latest` line does not load in OpenCode 2). Bundled except for these two
   # imports; @opencode/plugin comes from OpenCode.
+  #
+  # ---------------------------------------------------------------------------
+  # Provider logins (Claude, Codex) are NOT managed by Nix.
+  # OpenCode keeps credentials in its SQLite database
+  # (~/.local/share/opencode/opencode.db), so `just rebuild` neither creates
+  # nor renews them. Set them up by hand on each machine (laptop and
+  # remote@server). Do not edit the database; use `opencode auth ...` or the
+  # /api/credential endpoint, as below. Do not pass --standalone: it uses a
+  # private server and database, not the one your sessions use.
+  #
+  # Claude: long-lived setup-token (expires ~2027-12-07). Verified 2026-12-08.
+  #
+  #   OpenCode's normal Claude login (`/connect`) stores a refresh token that
+  #   rotates on use. The laptop and the server ended up sharing one such login,
+  #   so each refresh could log the other out. `claude setup-token` makes a
+  #   one-year token with no refresh token, so there is nothing to rotate. This
+  #   plugin sends it as an OAuth bearer token, the same as a normal login.
+  #
+  #   Renew it when Anthropic requests start failing with auth errors, or
+  #   before ~2027-12-07:
+  #
+  #   1. On the laptop run `claude setup-token` and approve it in a browser that
+  #      is logged in to the right claude.ai account. The token
+  #      (sk-ant-oat01-..., 108 characters) is printed once and not saved; it
+  #      may wrap across two lines when copied. Revoke old ones at
+  #      https://claude.ai/settings/claude-code
+  #
+  #   2. Store it. `refresh` must be present but can be empty; set `expires` to
+  #      just under a year so the stored value matches the token:
+  #
+  #        read -rs CLAUDE_TOKEN   # paste, press Enter (nothing is echoed)
+  #        opencode api post /api/credential --data "$(jq -n \
+  #          --arg t "$CLAUDE_TOKEN" \
+  #          --argjson e "$(( ($(date +%s) + 364*86400) * 1000 ))" \
+  #          '{integrationID:"anthropic",label:"Claude setup-token",activate:true,
+  #            value:{type:"oauth",methodID:"claude-max",access:$t,refresh:"",expires:$e}}')"
+  #        unset CLAUDE_TOKEN
+  #
+  #   3. Copy the same credential to the server. It is a bearer token, so
+  #      sharing it is safe and needs no second browser approval:
+  #
+  #        opencode api get /api/credential \
+  #          | jq -c '.data[] | select(.integrationID=="anthropic" and .label=="Claude setup-token") | {integrationID,label,activate:true,value}' \
+  #          | ssh remote@server 'opencode api post /api/credential --data "$(cat)"'
+  #
+  #   4. Check on both machines. The new credential is active and a real
+  #      request answers `pong`:
+  #
+  #        opencode auth list
+  #        opencode run -m anthropic/claude-haiku-4-5 "Reply with exactly: pong"
+  #
+  #   5. Optional: remove the expired credential with
+  #      `opencode auth logout anthropic "<old label>"`. A new credential is
+  #      activated automatically. If you reuse the label, tell the two apart by
+  #      ID in `opencode api get /api/credential`.
+  #
+  #   Notes:
+  #   - Requests go through the headroom proxy (ANTHROPIC_BASE_URL, set by
+  #     extra.mcp; see environment above). The plugin only sends the token to
+  #     api.anthropic.com or that origin.
+  #   - This is separate from Claude Code's own login (`claude`, `/login`);
+  #     `claude setup-token` does not log Claude Code in.
+  #   - The token is a secret: never paste it into chat or commit it, and delete
+  #     any file you saved it in.
+  #
+  # Codex / ChatGPT: "Sign in with ChatGPT" (chatgpt-token-sharing).
+  # Verified on the laptop and the server, 2026-12-08.
+  #
+  #   A personal ChatGPT plan has no long-lived token like Claude's, so there is
+  #   no one-year token to renew. OpenCode gets its own ChatGPT login instead.
+  #   Its access token lasts about an hour and OpenCode refreshes it itself, so
+  #   normally there is nothing to do. Redo this only if OpenAI requests start
+  #   failing with auth errors, for example after logging out of ChatGPT
+  #   everywhere or revoking the session.
+  #
+  #   Do NOT copy tokens from ~/.codex/auth.json, and do NOT copy this
+  #   credential between machines: OpenAI refresh tokens are single-use, so
+  #   whichever side refreshes first logs the other out. Each machine (and
+  #   `codex` itself) needs its own login. Long-lived Codex access tokens exist
+  #   only for ChatGPT Business/Enterprise workspaces
+  #   (`printf %s "$TOKEN" | codex login --with-access-token`).
+  #
+  #   Laptop:
+  #
+  #   1. Run from ~ (from other directories it failed with "OAuth method not
+  #      found"). Start the attempt and open the URL it returns:
+  #
+  #        cd ~
+  #        r=$(opencode api post /api/integration/openai/connect/oauth \
+  #              --data '{"methodID":"chatgpt-token-sharing"}')
+  #        xdg-open "$(echo "$r" | jq -r .data.url)"
+  #
+  #      Attempts expire after 10 minutes. Cancel a stale one with
+  #      `opencode api delete /api/integration/openai/connect/oauth/<attemptID>`.
+  #
+  #   2. In the browser pick the account, then the workspace (shared or
+  #      Personal) that should pay for usage, and approve. The page says
+  #      "Authorization successful". OpenCode saves the credential by itself.
+  #
+  #   3. Check. The new credential is active and a real request answers `pong`:
+  #
+  #        opencode auth list
+  #        opencode run -m openai/gpt-6.1-terra "Reply with exactly: pong"
+  #
+  #   Server (headless): the login redirects to http://127.0.0.1:<port>/ on the
+  #   machine that started the attempt, so forward that port to the laptop
+  #   browser:
+  #
+  #        r=$(ssh remote@server 'cd ~ && opencode api post \
+  #              /api/integration/openai/connect/oauth \
+  #              --data "{\"methodID\":\"chatgpt-token-sharing\"}"')
+  #        url=$(echo "$r" | jq -r .data.url)
+  #        port=$(printf %s "$url" | sed -n 's/.*redirect_uri=http%3A%2F%2F127.0.0.1%3A\([0-9]*\)%2F.*/\1/p')
+  #        ssh -N -L "$port:127.0.0.1:$port" remote@server &   # kill it after
+  #        xdg-open "$url"
+  #
+  #   Approve in the browser as above, then check on the server with
+  #   `opencode auth list` and the same `opencode run` test. A finished attempt
+  #   disappears (the status call returns 404), so judge success by the new
+  #   credential, not by the attempt.
+  #
+  #   Notes:
+  #   - Old credentials stay saved but inactive (laptop: "OpenAI 2", from the
+  #     legacy "Codex browser" method). Remove with `opencode auth logout`.
+  #   - Fallbacks if this method breaks: `opencode auth login openai --method
+  #     chatgpt-browser` (legacy browser, callback on localhost:1455) or
+  #     `--method chatgpt-headless` (device code, no port forwarding).
+  #   - The Codex CLI is separate: `codex login` (`--device-auth` without a
+  #     browser), `codex login status`. It refreshes ~/.codex/auth.json itself.
+  # ---------------------------------------------------------------------------
   anthropicAuthPlugin = mkNpmPlugin {
     name = "opencode-anthropic-auth";
     src = npmTarball "@ex-machina/opencode-anthropic-auth" "2.0.0-next.8" "sha256-mqd+WUlmf1CQOdtZMhFr3r3k239KJXCzyIfCDofb4hA=";
@@ -206,8 +344,19 @@ in
         - Look up the attribute name first with the nixos MCP tool if unsure (`nix search nixpkgs <name>` or the `nix` tool, source nixos).
         - If the pure shell fails (missing host libraries, GUI/GPU access, `/etc` or `$HOME` lookups, etc.), fall back to an impure one: `nix shell --impure nixpkgs#<pkg> -c <command>`, or `nix run --impure nixpkgs#<pkg> -- <args>`.
         - For several tools at once, list them all in one shell: `nix shell nixpkgs#jq nixpkgs#ripgrep -c ...`.
+
+        ## Skills first
+
+        Before doing anything for a task, check whether a skill covers it:
+
+        1. If an available skill matches the job, load it and follow its workflow.
+        2. If none matches, load the `find-skills` skill and use it to search (it runs `skills find <query>`). If you find a suitable one, install or load it and use it.
+        3. If nothing is found, or the search fails, proceed without a skill.
+
+        Do this check at the start of each task and again when the task changes direction. Do not spend long on searching; a quick check is enough.
       '';
       skills = agentSkills // {
+        find-skills = "${findSkillsSrc}/skills/find-skills";
         git-commit = ./skills/git-commit;
         git-pr = ./skills/git-pr;
         git-conflicts = ./skills/git-conflicts;
@@ -333,5 +482,9 @@ in
 
     # Required by the OpenCode Neovim plugin.
     programs.neovim.extraPackages = [ pkgs.lsof ];
+
+    # Skills CLI for the find-skills skill. Installed from nixpkgs so `skills`
+    # runs without npx fetching it at runtime.
+    home.packages = [ pkgs.skills ];
   };
 }
