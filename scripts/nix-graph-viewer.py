@@ -11,7 +11,8 @@ scan at generation time.
 
 Usage:
   nix-store -q --graph <paths...> \
-    | nix-graph-viewer.py <output.html> <flake-dir> <list-attr1>[,<list-attr2>...] \
+    | nix-graph-viewer.py [--banner TEXT] <output.html> <flake-dir> \
+      <list-attr1>[,<list-attr2>...] \
       <Label1>=<path1> [<Label2>=<path2> ...]
 
 Each <list-attrN> is a flake attribute holding a LIST of packages (e.g.
@@ -26,8 +27,10 @@ hash) so repeat runs skip even that cost.
 
 The <Label>=<path> arguments must be the same roots passed to
 `nix-store -q --graph`, used to classify each node by which root(s)'
-closure it belongs to (e.g. "NixOS", "Home Manager", or both).
+closure it belongs to (e.g. "NixOS", "Home Manager", or both). A label may repeat
+for several paths; its closure is then their union.
 """
+import argparse
 import sys
 import os
 import re
@@ -38,6 +41,9 @@ from pathlib import Path
 
 EDGE_RE = re.compile(r'^"((?:[^"\\]|\\.)*)"\s*->\s*"((?:[^"\\]|\\.)*)"')
 HASH_PREFIX_RE = re.compile(r'^[a-z0-9]{32}-')
+GITHUB_REMOTE_RE = re.compile(
+    r'^(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?$'
+)
 STORE = "/nix/store/"
 
 
@@ -82,20 +88,37 @@ def fetch_path_info(store_names: list[str]) -> dict[str, dict]:
 
 
 def fetch_roots(roots: list[tuple[str, str]]) -> list[tuple[str, set[str]]]:
-    """For each (label, path) root, query its full closure (--requisites).
+    """For each label, query the full closure (--requisites) of all of its paths.
     Used to classify every node by which root(s) it belongs to."""
-    membership = []
+    paths_by_label: dict[str, list[str]] = {}
     for label, path in roots:
+        paths_by_label.setdefault(label, []).append(path)
+    membership = []
+    for label, paths in paths_by_label.items():
         try:
             result = subprocess.run(
-                ["nix-store", "-q", "--requisites", path],
+                ["nix-store", "-q", "--requisites", *paths],
                 capture_output=True, text=True, check=True, timeout=30,
             )
             membership.append((label, set(result.stdout.split())))
         except Exception as e:
-            print(f"warning: --requisites failed for {label} ({path}): {e}", file=sys.stderr)
+            print(f"warning: --requisites failed for {label}: {e}", file=sys.stderr)
             membership.append((label, set()))
     return membership
+
+
+def github_repo_url(flake_dir: str) -> str | None:
+    """https://github.com/<owner>/<repo> for the git origin of flake_dir, or None
+    if it isn't on GitHub (the viewer then hides its GitHub button)."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", flake_dir, "remote", "get-url", "origin"],
+            capture_output=True, text=True, check=True, timeout=10,
+        )
+    except Exception:
+        return None
+    m = GITHUB_REMOTE_RE.match(result.stdout.strip())
+    return f"https://github.com/{m.group(1)}" if m else None
 
 
 # Applied to a LIST of packages (e.g. environment.systemPackages), not an
@@ -196,18 +219,22 @@ def build_meta(
 
 
 def main():
-    if len(sys.argv) < 5:
-        sys.exit(
-            f"usage: {sys.argv[0]} <output.html> <flake-dir> <list-attr1>[,<list-attr2>...] "
-            f"<Label1>=<path1> [<Label2>=<path2> ...]"
-        )
-    out_path = Path(sys.argv[1])
-    flake_dir = sys.argv[2]
-    list_attrs = [a for a in sys.argv[3].split(",") if a]
+    parser = argparse.ArgumentParser(
+        description="Write a standalone HTML view of a Nix store graph (DOT on stdin)."
+    )
+    parser.add_argument("output", type=Path, help="HTML file to write")
+    parser.add_argument("flake_dir", help="flake directory the packages come from")
+    parser.add_argument("list_attrs", help="comma-separated flake list attributes to describe")
+    parser.add_argument("roots", nargs="+", metavar="Label=path", help="graph roots, labelled for classification")
+    parser.add_argument("--banner", default="", help="text shown at the top of the page")
+    args = parser.parse_args()
+    out_path = args.output
+    flake_dir = args.flake_dir
+    list_attrs = [a for a in args.list_attrs.split(",") if a]
     roots = []
-    for arg in sys.argv[4:]:
+    for arg in args.roots:
         if "=" not in arg:
-            sys.exit(f"expected <Label>=<path>, got: {arg!r}")
+            parser.error(f"expected <Label>=<path>, got: {arg!r}")
         label, path = arg.split("=", 1)
         roots.append((label, path))
 
@@ -228,6 +255,8 @@ def main():
         "paths": [STORE + n for n in store_names],
         "edges": edges,
         "meta": meta,
+        "repoUrl": github_repo_url(flake_dir),
+        "banner": args.banner,
     })
     html = template.replace("/*__GRAPH_DATA_JSON__*/", data_json)
     out_path.write_text(html)

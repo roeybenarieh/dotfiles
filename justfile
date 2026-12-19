@@ -20,15 +20,105 @@ format:
 show-dependencies:
   nix-tree .
 
+# Graph installed packages in the browser. --all-systems maps every NixOS and Home Manager config in the flake (builds them); one that does not build is mapped from its packages, skipping any that fail. --no-open only writes the file.
 [group('nix')]
-explore-dependencies output="/tmp/nix-dependency-graph.html":
+explore-dependencies *args:
   #!/usr/bin/env bash
   set -euo pipefail
-  nix-store -q --graph /run/current-system "$HOME/.local/state/nix/profiles/home-manager" \
-    | python3 scripts/nix-graph-viewer.py {{output}} \
-      . "nixosConfigurations.laptop.config.environment.systemPackages,homeConfigurations.roey.config.home.packages" \
-      "NixOS=/run/current-system" "Home Manager=$HOME/.local/state/nix/profiles/home-manager"
-  xdg-open {{output}}
+  output=/tmp/nix-dependency-graph.html
+  all_systems=false
+  open_html=true
+  for arg in {{args}}; do
+    case "$arg" in
+      --all-systems) all_systems=true ;;
+      --no-open) open_html=false ;;
+      -*) echo "unknown flag: $arg" >&2; exit 1 ;;
+      *) output=$arg ;;
+    esac
+  done
+  roots=()
+  labels=()
+  list_attrs=""
+  banner="Packages installed on this machine: the NixOS system and the Home Manager profile. Each dot is a Nix store path, and each line links a path to one it depends on. Click a dot for details."
+  if [ "$all_systems" = true ]; then
+    just _base_nix_git_stage
+    skipped=()
+    map_packages() {
+      local attr=$1 label=$2 lines kind value out outs complete
+      local drvs=()
+      echo "warning: $label does not build; mapping its packages instead" >&2
+      if ! lines=$(NIXPKGS_ALLOW_INSECURE=1 nix eval --impure --raw ".#$attr" --apply "$(cat scripts/nix-graph-packages.nix)"); then
+        skipped+=("$label")
+        return
+      fi
+      while read -r kind value; do
+        case "$kind" in
+          drv)
+            if [ -e "$value" ]; then
+              drvs+=("$value")
+            else
+              skipped+=("$label: ${value#/nix/store/*-}")
+            fi
+            ;;
+          skip) skipped+=("$label: $value (does not evaluate)") ;;
+        esac
+      done <<< "$lines"
+      if [ ${#drvs[@]} -gt 0 ]; then
+        nix-store --realise --keep-going "${drvs[@]}" > /dev/null || true
+      fi
+      for value in "${drvs[@]}"; do
+        complete=true
+        outs=$(nix-store -q --outputs "$value") || complete=false
+        for out in $outs; do
+          [ -e "$out" ] || complete=false
+        done
+        if [ "$complete" = true ]; then
+          for out in $outs; do
+            roots+=("$out")
+            labels+=("$label=$out")
+          done
+        else
+          skipped+=("$label: ${value#/nix/store/*-}")
+        fi
+      done
+    }
+    # Map only: allow insecure packages here. Builds only populate the store; nothing is installed or activated.
+    nixos_names=$(nix eval --raw .#nixosConfigurations --apply 'c: builtins.concatStringsSep " " (builtins.attrNames c)')
+    for name in $nixos_names; do
+      if store_path=$(NIXPKGS_ALLOW_INSECURE=1 nix build --impure --no-link --print-out-paths ".#nixosConfigurations.$name.config.system.build.toplevel"); then
+        roots+=("$store_path")
+        labels+=("NixOS ($name)=$store_path")
+      else
+        map_packages "nixosConfigurations.$name" "NixOS ($name)"
+      fi
+      list_attrs+="nixosConfigurations.$name.config.environment.systemPackages,"
+    done
+    home_names=$(nix eval --raw .#homeConfigurations --apply 'c: builtins.concatStringsSep " " (builtins.attrNames c)')
+    for name in $home_names; do
+      if store_path=$(NIXPKGS_ALLOW_INSECURE=1 nix build --impure --no-link --print-out-paths ".#homeConfigurations.$name.activationPackage"); then
+        roots+=("$store_path")
+        labels+=("Home Manager ($name)=$store_path")
+      else
+        map_packages "homeConfigurations.$name" "Home Manager ($name)"
+      fi
+      list_attrs+="homeConfigurations.$name.config.home.packages,"
+    done
+    list_attrs=${list_attrs%,}
+    banner="Packages of every config in this flake: NixOS (${nixos_names// /, }) and Home Manager (${home_names// /, }). Each dot is a Nix store path, and each line links a path to one it depends on. Click a dot for details. Configs that do not build are mapped from their packages; packages that fail are left out."
+    if [ ${#skipped[@]} -gt 0 ]; then
+      printf 'warning: skipped %s\n' "${skipped[@]}" >&2
+    fi
+  else
+    home_profile="$HOME/.local/state/nix/profiles/home-manager"
+    roots=(/run/current-system "$home_profile")
+    labels=("NixOS=/run/current-system" "Home Manager=$home_profile")
+    list_attrs="nixosConfigurations.laptop.config.environment.systemPackages,homeConfigurations.roey.config.home.packages"
+  fi
+  nix-store -q --graph "${roots[@]}" \
+    | python3 scripts/nix-graph-viewer.py --banner "$banner" "$output" . "$list_attrs" "${labels[@]}"
+  if [ "$open_html" = true ]; then
+    xdg-open "$output"
+  fi
 
 [group('nix')]
 rollback-user:
@@ -106,6 +196,9 @@ update-all-dependencies:
 
   # NOTE: after collecting garbage, I re-fetch the flake to store in order for neovim to not complaint that the flake doesn't exists
 [group('nix')]
+[arg("days", long="days")]
+[arg("home_manager_days", long="home")]
+[arg("nixos_days", long="nixos")]
 collect-garbage days="30" home_manager_days="90" nixos_days="90":
   sudo NIX_SSHOPTS="$NIX_SSHOPTS" nix-env -p /nix/var/nix/profiles/system --delete-generations {{nixos_days}}d \
   && nix-env -p ~/.local/state/nix/profiles/home-manager --delete-generations {{home_manager_days}}d \
