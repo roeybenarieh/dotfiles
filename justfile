@@ -39,7 +39,6 @@ explore-dependencies *args:
   roots=()
   labels=()
   list_attrs=""
-  banner="Packages installed on this machine: the NixOS system and the Home Manager profile. Each dot is a Nix store path, and each line links a path to one it depends on. Click a dot for details."
   if [ "$all_systems" = true ]; then
     just _base_nix_git_stage
     skipped=()
@@ -104,7 +103,6 @@ explore-dependencies *args:
       list_attrs+="homeConfigurations.$name.config.home.packages,"
     done
     list_attrs=${list_attrs%,}
-    banner="Packages of every config in this flake: NixOS (${nixos_names// /, }) and Home Manager (${home_names// /, }). Each dot is a Nix store path, and each line links a path to one it depends on. Click a dot for details. Configs that do not build are mapped from their packages; packages that fail are left out."
     if [ ${#skipped[@]} -gt 0 ]; then
       printf 'warning: skipped %s\n' "${skipped[@]}" >&2
     fi
@@ -115,7 +113,7 @@ explore-dependencies *args:
     list_attrs="nixosConfigurations.laptop.config.environment.systemPackages,homeConfigurations.roey.config.home.packages"
   fi
   nix-store -q --graph "${roots[@]}" \
-    | python3 scripts/nix-graph-viewer.py --banner "$banner" "$output" . "$list_attrs" "${labels[@]}"
+    | python3 scripts/nix-graph-viewer.py "$output" . "$list_attrs" "${labels[@]}"
   if [ "$open_html" = true ]; then
     xdg-open "$output"
   fi

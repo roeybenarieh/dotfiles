@@ -11,7 +11,7 @@ scan at generation time.
 
 Usage:
   nix-store -q --graph <paths...> \
-    | nix-graph-viewer.py [--banner TEXT] <output.html> <flake-dir> \
+    | nix-graph-viewer.py <output.html> <flake-dir> \
       <list-attr1>[,<list-attr2>...] \
       <Label1>=<path1> [<Label2>=<path2> ...]
 
@@ -34,6 +34,7 @@ import argparse
 import sys
 import os
 import re
+import base64
 import json
 import hashlib
 import subprocess
@@ -226,7 +227,6 @@ def main():
     parser.add_argument("flake_dir", help="flake directory the packages come from")
     parser.add_argument("list_attrs", help="comma-separated flake list attributes to describe")
     parser.add_argument("roots", nargs="+", metavar="Label=path", help="graph roots, labelled for classification")
-    parser.add_argument("--banner", default="", help="text shown at the top of the page")
     args = parser.parse_args()
     out_path = args.output
     flake_dir = args.flake_dir
@@ -256,9 +256,9 @@ def main():
         "edges": edges,
         "meta": meta,
         "repoUrl": github_repo_url(flake_dir),
-        "banner": args.banner,
     })
-    html = template.replace("/*__GRAPH_DATA_JSON__*/", data_json)
+    favicon = base64.b64encode((Path(__file__).parent / "nix-snowflake.svg").read_bytes()).decode()
+    html = template.replace("__FAVICON_BASE64__", favicon).replace("/*__GRAPH_DATA_JSON__*/", data_json)
     out_path.write_text(html)
 
     print(f"{len(labels)} nodes, {len(edges)} edges -> {out_path}", file=sys.stderr)
