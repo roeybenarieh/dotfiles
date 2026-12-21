@@ -14,6 +14,7 @@ with lib.${namespace};
     tailscale = {
       enable = true;
       operator = "remote";
+      trustTailscale = true;
     };
     opencode-serve.enable = true;
     t3code = {
