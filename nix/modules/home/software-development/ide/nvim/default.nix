@@ -129,6 +129,8 @@ in
         # neovim-bin = "/usr/bin/nvim";
         no-multigrid = false;
         srgb = false;
+        # Let Noice attach to the command line and messages during startup.
+        startup-message-capture = false;
         tabs = true;
         theme = "auto";
         mouse-cursor-icon = "arrow";
