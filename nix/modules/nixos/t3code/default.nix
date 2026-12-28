@@ -13,6 +13,8 @@ in
 
     allowedDrivers = mkOpt (listOf str) [ "opencode" ] "Provider drivers T3 Code may use on this machine. Everything else is blocked.";
 
+    defaultPermissionMode = mkOpt (enum [ "approval-required" "auto-accept-edits" "auto" "full-access" ]) "full-access" "Permission mode for new threads, locked so it cannot be changed from Settings. Full access lets the agent run commands and edit files without approval prompts.";
+
     policy = mkOpt attrs { } "Extra managed-policy keys merged into the generated policy (see the T3 Code managed-policy docs). Do not put secrets here: the file is world-readable.";
   };
 
@@ -22,6 +24,10 @@ in
         {
           schemaVersion = 1;
           inherit (cfg) organization;
+          settings.defaultRuntimeMode = {
+            value = cfg.defaultPermissionMode;
+            locked = true;
+          };
           limits = {
             telemetry = false;
             # Nix owns the T3 Code version; the in-app updater would drift from it.
