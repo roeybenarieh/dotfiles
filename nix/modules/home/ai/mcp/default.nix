@@ -167,6 +167,8 @@ in
               # shellcheck source=/dev/null
               . "$HOME/.config/gmail-imap/env"
               set +a
+              # dotenv prints a "◇ injected env" banner to stdout, which breaks the MCP stdio stream.
+              export DOTENV_CONFIG_QUIET=true
               exec npx -y gmail-mcp-imap@1.0.2
             '';
           });
@@ -245,23 +247,20 @@ in
       ANTHROPIC_BASE_URL = "http://127.0.0.1:${toString headroomProxyPort}";
     };
     # OpenCode's auto protocol probe (2026-07-28 first) fails against these
-    # stdio servers, which only speak the legacy initialize handshake. The
-    # Home Manager OpenCode converter drops unknown keys such as `protocol`,
-    # so these entries go in settings.mcp, which overrides the converted ones.
-    programs.opencode.settings.mcp = mkIf config.${namespace}.opencode.enable {
-      headroom = {
-        type = "local";
-        command = headroomCommand;
-        environment.PYTHONPATH = "";
-        protocol = "legacy";
-      };
-      serena = {
-        type = "local";
-        command = serenaCommand;
-        environment.PYTHONPATH = "";
-        protocol = "legacy";
-      };
-    };
+    # stdio servers, which only speak the legacy initialize handshake. OpenCode
+    # keeps `protocol` only under settings.mcp.servers; top-level mcp.<name>
+    # entries drop it. Reuse the converted programs.mcp servers so the
+    # commands stay defined in one place.
+    programs.opencode.settings.mcp.servers = mkIf config.${namespace}.opencode.enable (
+      mapAttrs
+        (_: server: {
+          type = "local";
+          command = [ server.command ] ++ (server.args or [ ]);
+          environment = server.env or { };
+          protocol = "legacy";
+        })
+        (getAttrs [ "headroom" "serena" "playwright" "gmail" ] config.programs.mcp.servers)
+    );
     programs.opencode.settings.plugins = mkIf config.${namespace}.opencode.enable (mkBefore [
       {
         package = "${headroomOpencodePlugin}";
