@@ -1,0 +1,5 @@
+// BEGIN nix-managed ignored directories
+.git
+.venv
+// END nix-managed ignored directories
+*.qcow2
