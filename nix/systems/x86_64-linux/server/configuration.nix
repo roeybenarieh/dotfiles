@@ -16,7 +16,7 @@ with lib.${namespace};
       operator = "remote";
       trustTailscale = true;
     };
-    opencode-serve.enable = true;
+    openchamber.enable = true;
     t3code = {
       enable = true;
       organization = "roey";
@@ -34,25 +34,12 @@ with lib.${namespace};
         address = "tcp://100.122.121.95:22000";
       };
     };
-    opencode-manager = {
-      enable = true;
-      trustedOrigins = [ "http://server:5003" "http://localhost:5003" ];
-      servers = [
-        {
-          name = "laptop";
-          url = "http://100.122.121.95:4096";
-          username = "opencode";
-          passwordFile = "/home/remote/.config/opencode-manager/laptop-password";
-        }
-        {
-          name = "server";
-          url = "http://127.0.0.1:4096";
-          passwordFile = "/home/remote/.config/opencode-manager/server-password";
-        }
-      ];
-    };
     # tmux
   };
+
+  # Docker runs the hive-* containers. It used to be enabled only as a side
+  # effect of the OpenCode Manager module, so keep it on explicitly.
+  virtualisation.docker.enable = true;
 
   # Do not build the "roey" home-manager configuration on this system.
   snowfallorg.users.roey = {

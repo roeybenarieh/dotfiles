@@ -67,70 +67,11 @@ Some of the things manually needed to be created:
 - configure laptop to automatically connect to Iphone bluetooth connection via bluejay
 - create LiteLLM API keys file at `/etc/litellm-secrets` (root-owned, mode 600) — see `nix/modules/nixos/litellm/default.nix` for the required keys (ANTHROPIC_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, CEREBRAS_API_KEY, SAMBANOVA_API_KEY, HF_TOKEN, LITELLM_UI_USERNAME, LITELLM_UI_PASSWORD)
 
-## OpenCode Manager over Tailscale
+## OpenChamber over Tailscale
 
-`extra.opencode-manager.enable` (NixOS, on `server`) runs [OpenCode Manager](https://github.com/chriswritescode-dev/opencode-manager) in Docker. The server is the only OpenCode server; other machines are clients. Its port is opened on `tailscale0` only, so it is reachable from devices on the tailnet and not the LAN.
+`extra.openchamber` runs [OpenChamber](https://github.com/openchamber/openchamber) as a user service on the laptop and on `server`. Both use the same OpenCode background service as the terminal `opencode`, so sessions started in either place show up in the other. The web UI runs on `server` (HTTPS port 3211, published with Tailscale Serve to the tailnet only); the laptop runs an API-only instance that the server adds as a machine.
 
-- Runtime secrets (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) live in `/home/remote/.config/opencode-manager/env`, outside the Nix store.
-- Sessions run on `server`. The laptop attaches to it with `ocm` (see the OpenCode Manager CLI docs).
-
-### Connecting a client to the Manager
-
-Clients only need the `ocm` CLI. They do not run their own OpenCode server. Nix installs `ocm` and signs each client in to the Manager at login.
-
-#### One-time setup
-
-Both machines keep one file, `env`, with the same `INTERNAL_TOKEN`. The server also keeps the admin credentials there.
-
-1. On the laptop, generate the token and write the env file:
-
-   ```bash
-   mkdir -p ~/.config/opencode-manager
-   (umask 077; printf 'INTERNAL_TOKEN=%s\n' "$(openssl rand -hex 32)" > ~/.config/opencode-manager/env)
-   ```
-
-2. On the server, add the admin credentials and copy the same `INTERNAL_TOKEN` line from the laptop. Run this from the laptop:
-
-   ```bash
-   token=$(sed -n 's/^INTERNAL_TOKEN=//p' ~/.config/opencode-manager/env)
-   ssh remote@server "mkdir -p ~/.config/opencode-manager && umask 077 && cat > ~/.config/opencode-manager/env" <<EOF_ENV
-   ADMIN_EMAIL=you@example.com
-   ADMIN_PASSWORD=choose-a-strong-password
-   INTERNAL_TOKEN=$token
-   EOF_ENV
-   ```
-
-   Replace the admin email and password with your own.
-
-3. Rebuild `server` first, then the laptop:
-
-   ```bash
-   # on server
-   sudo nixos-rebuild switch --flake /home/remote/.dotfiles#server
-   # on the laptop
-   just rebuild
-   ```
-
-#### What Nix does on each machine
-
-- **Server (`remote@server`):** `opencode-manager-token` (system service) writes the token into the Manager's database after the container starts, then restarts the container only if the value changed.
-- **Client (`roey` home config):** `ocm-login` (user service) runs `ocm login http://server:5003 --name server` with the token on stdin. It retries until the Manager answers, and runs again at each login.
-
-#### Check it
-
-```bash
-systemctl --user status ocm-login
-ocm status
-ocm list
-```
-
-To attach to a repo, run `ocm` inside a repo that exists on the Manager, or pick one with `ocm use <repoId|name>`.
-
-#### Notes
-
-- The token is a secret. To rotate it, generate a new value, replace both files, and rebuild. Otherwise the Manager and the clients disagree.
-- Every client gets `ocm` from Nix: `extra.ocm = enabled;` in the home config (the `roey` config does this). It installs the pinned `@opencode-manager/ocm-cli` tarball and registers its TUI plugin in `~/.config/opencode/cli.json`. Nothing is installed at runtime.
-- To move a local session to `server`, use `/ocm-move` inside OpenCode.
+Setup, passwords, and diagnostics: `nix/modules/home/ai/openchamber/README.md`.
 
 ## TODOES
 

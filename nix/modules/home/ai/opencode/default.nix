@@ -302,29 +302,9 @@ in
   options.${namespace}.opencode = {
     enable = mkBoolOpt false "Whether or not to enable OpenCode.";
     environment = mkOpt (types.attrsOf types.str) { } "Environment variables set in OpenCode's wrapper.";
-    server = {
-      enable = mkBoolOpt false "Run `opencode serve` as a user service so other machines (OpenCode Manager) can attach to this machine's OpenCode instances over the tailnet.";
-      port = mkOpt types.port 4096 "Port `opencode serve` listens on. The NixOS side opens it on the Tailscale interface only.";
-      environmentFile = mkOpt types.str "${config.xdg.configHome}/opencode-serve/env" "Runtime file with OPENCODE_SERVER_PASSWORD. Never stored in the Nix store.";
-    };
   };
 
   config = mkIf cfg.enable {
-    systemd.user.services.opencode-serve = mkIf cfg.server.enable {
-      Unit = {
-        Description = "OpenCode server for remote attach";
-        Wants = "network-online.target";
-        After = "network-online.target";
-      };
-      Service = {
-        ExecStart = "${opencodePackage}/bin/opencode serve --hostname 0.0.0.0 --port ${toString cfg.server.port}";
-        EnvironmentFile = cfg.server.environmentFile;
-        Restart = "on-failure";
-        RestartSec = 10;
-      };
-      Install.WantedBy = [ "default.target" ];
-    };
-
     programs.opencode = {
       enable = true;
       # nixpkgs' 1.18.30 crashes during system-prompt assembly (upstream #50439).

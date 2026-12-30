@@ -64,9 +64,9 @@ in
       enable = true;
       operator = "roey";
     };
-    opencode-serve = {
+    openchamber = {
       enable = true;
-      port = 4096;
+      apiOnly = true;
     };
     t3code = {
       enable = true;

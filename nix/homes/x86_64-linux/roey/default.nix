@@ -48,11 +48,13 @@ with lib.extra;
     game-dev = disabled;
     office = enabled;
     codex = enabled;
-    opencode = {
-      enable = true;
-      server.enable = osConfig.extra.opencode-serve.enable or false;
+    opencode = enabled;
+    openchamber = {
+      enable = osConfig.extra.openchamber.enable or false;
+      apiOnly = osConfig.extra.openchamber.apiOnly or false;
+      port = osConfig.extra.openchamber.port or 3210;
+      httpsPort = osConfig.extra.openchamber.httpsPort or 3211;
     };
-    ocm = enabled;
     t3code = {
       enable = true;
       desktop = false;

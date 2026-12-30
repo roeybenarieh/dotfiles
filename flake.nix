@@ -65,6 +65,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Use OpenChamber's own flake and keep its build dependencies pinned by upstream.
+    openchamber.url = "github:openchamber/openchamber/v2.12.1";
+
     # Provides `opencode`, `claude-code` and `codex`. Deliberately does NOT follow
     # our nixpkgs: its binary cache (cache.numtide.com, see nixos basic module)
     # is built against its own pinned nixpkgs, so following would force local builds.
