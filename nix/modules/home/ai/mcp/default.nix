@@ -196,6 +196,13 @@ in
           # retrieval handling can turn streaming Responses into JSON
           # requests, which OpenAI OAuth rejects.
           "HEADROOM_NO_CCR_RESPONSE_HANDLING=1"
+          # The proxy's SSRF guard resolves every x-headroom-base-url host with
+          # a 3s budget and fails closed, so a slow or failed DNS lookup (DoT
+          # to AdGuard, Wi-Fi drops) turned api.anthropic.com into "Rejected
+          # unsafe upstream base URL" (HTTP 400, shown as a provider error in
+          # OpenCode/T3). Allowlisted hosts are admitted by name with no
+          # lookup. Only the upstreams OpenCode's providers use are listed.
+          "HEADROOM_ALLOWED_BASE_URLS=api.anthropic.com,api.openai.com,chatgpt.com"
         ];
         Restart = "on-failure";
         RestartSec = 2;
