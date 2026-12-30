@@ -39,7 +39,7 @@ in
               show = true;
               left = [ "dashboard" "hyprland-workspaces" ];
               center = [ "clock" ];
-              right = [ "idle-inhibit" "network" "bluetooth" "battery" "volume" "notifications" ];
+              right = [ "idle-inhibit" "network" "bluetooth" "battery" "brightness" "volume" "notifications" ];
             }
           ];
         };
@@ -71,6 +71,11 @@ in
             icon-show = true;
             label-show = true;
             left-click = "dropdown:battery";
+          };
+          brightness = {
+            icon-show = true;
+            label-show = false;
+            left-click = "dropdown:brightness";
           };
           volume = {
             scroll-up = "wayle audio output-volume +2";
