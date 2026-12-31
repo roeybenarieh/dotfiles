@@ -9,6 +9,10 @@ with lib.${namespace};
   ${namespace} = {
     networking.hostName = "server";
     containerization.k3s = enabled;
+    docker = {
+      enable = true;
+      enableOnBoot = true;
+    };
     ssh = enabled;
     remote-user = enabled;
     tailscale = {

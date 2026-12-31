@@ -20,12 +20,13 @@ in
 {
   options.${namespace}.docker = with types; {
     enable = mkBoolOpt false "Whether or not to enable docker.";
+    enableOnBoot = mkBoolOpt false "Whether or not to start Docker at boot.";
   };
 
   config = mkIf cfg.enable {
     virtualisation.docker = {
       enable = true;
-      enableOnBoot = false;
+      enableOnBoot = cfg.enableOnBoot;
     };
     environment.systemPackages = with pkgs; [ podman-desktop ] ++ [ docker-desktop ];
   };
