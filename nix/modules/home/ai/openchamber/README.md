@@ -65,6 +65,35 @@ Alternatively, create a one-use pairing link under **Settings → Machines →
 Who can use this computer** on the machine being added, then use **Pairing
 link** on the connecting website.
 
+## Folder trust
+
+OpenChamber pauses a folder whose OpenCode configuration would run something,
+such as a local MCP server or a plugin, until the user trusts it on that
+machine. `extra.openchamber.autoTrust` runs `openchamber-autotrust.service`,
+which gives that answer through the same API as the **Trust and open** button.
+It is on by default. It is a small Rust program in
+`nix/packages/openchamber-autotrust`; building the package runs its tests.
+
+It watches the home directory with inotify and checks a folder when its
+configuration changes, usually within a second. It covers folders with an
+OpenCode configuration and the checkouts inside them, up to six levels below the
+home directory, plus OpenCode worktrees and the projects registered in
+OpenChamber. Dependencies, caches, and hidden folders that are not themselves
+projects are skipped.
+
+So a repository cloned there, including someone else's, can run commands
+without asking. Set `extra.openchamber.autoTrust = false;` in the system
+configuration to get the prompt back; approvals already given stay in
+`~/.config/openchamber/opencode-trust.json`.
+
+Everything is also checked again every 5 minutes, for what watching cannot see,
+such as an edit to a plugin file outside `.opencode/`. A browser tab where you
+chose **Not this time** needs a reload. To see what was approved:
+
+```sh
+journalctl --user -u openchamber-autotrust
+```
+
 ## Diagnostics
 
 Run these as the OpenChamber user on the machine being checked:

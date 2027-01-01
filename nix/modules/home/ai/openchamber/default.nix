@@ -21,6 +21,8 @@ in {
     httpsPort = mkOpt port 3211 "Private Tailscale Serve HTTPS port.";
     tailscale =
       mkBoolOpt true "Publish the loopback service through Tailscale Serve.";
+    autoTrust = mkBoolOpt true
+      "Approve OpenChamber's folder trust prompts automatically.";
   };
 
   config = mkIf cfg.enable {
@@ -75,9 +77,10 @@ in {
       Unit = {
         Description = "OpenChamber web UI for the shared OpenCode service";
         # Home Manager may stop and start this unit instead of restarting it.
-        # Re-request the publisher on start after Requires= stopped it.
+        # Re-request on start the units that Requires= stopped.
         Wants = [ "openchamber-opencode.service" "network-online.target" ]
-          ++ optional cfg.tailscale "openchamber-tailscale.service";
+          ++ optional cfg.tailscale "openchamber-tailscale.service"
+          ++ optional cfg.autoTrust "openchamber-autotrust.service";
         After = [ "openchamber-opencode.service" "network-online.target" ];
       };
       Service = {
@@ -132,6 +135,25 @@ in {
           } http://127.0.0.1:${toString cfg.port}";
         Restart = "always";
         RestartSec = 30;
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+
+    # Lets any checkout under the home directory start its MCP servers, plugins
+    # and other configured commands without asking.
+    systemd.user.services.openchamber-autotrust = mkIf cfg.autoTrust {
+      Unit = {
+        Description = "Approve OpenChamber's folder trust prompts";
+        Requires = [ "openchamber.service" ];
+        After = [ "openchamber.service" ];
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${getExe pkgs.${namespace}.openchamber-autotrust} ${
+            escapeShellArg dataDir
+          } ${toString cfg.port}";
+        Restart = "always";
+        RestartSec = 10;
       };
       Install.WantedBy = [ "default.target" ];
     };

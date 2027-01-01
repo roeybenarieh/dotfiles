@@ -19,6 +19,7 @@ with lib.extra;
       apiOnly = osConfig.extra.openchamber.apiOnly or false;
       port = osConfig.extra.openchamber.port or 3210;
       httpsPort = osConfig.extra.openchamber.httpsPort or 3211;
+      autoTrust = osConfig.extra.openchamber.autoTrust or true;
     };
     t3code = {
       enable = true;

@@ -9,6 +9,8 @@ in {
     apiOnly = mkBoolOpt false "Only serve the API on this machine.";
     port = mkOpt port 3210 "OpenChamber's loopback HTTP port.";
     httpsPort = mkOpt port 3211 "Private Tailscale Serve HTTPS port.";
+    autoTrust = mkBoolOpt true
+      "Approve OpenChamber's folder trust prompts automatically.";
   };
 
   config = mkIf cfg.enable {
