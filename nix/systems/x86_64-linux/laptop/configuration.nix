@@ -64,10 +64,7 @@ in
       enable = true;
       operator = "roey";
     };
-    openchamber = {
-      enable = true;
-      apiOnly = true;
-    };
+    openchamber.enable = true;
     t3code = {
       enable = true;
       organization = "roey";
